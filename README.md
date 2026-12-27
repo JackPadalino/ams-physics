@@ -13,15 +13,21 @@ Only the `public/` folder is published. Keep keys and class lists out of it.
 
 ## Accounts
 
+First get a key from the Firebase Console (Project settings > Service accounts > Generate new private key) and
+save it here as `service-account.json`. Git ignores it. Never share it.
+
+There is one teacher account. This makes it, or changes its password; it asks for the password privately:
+
+    npm run teacher -- amsteacher
+
 Students sign in with the part of their school email before the @. The roster file has the same format as
 ticketapp's `roster.config.json` (see `scripts/roster.example.json`). Check it first; this changes nothing:
 
-    npm run accounts -- path/to/roster.config.json --dry-run
+    npm run accounts -- path/to/roster.config.json --students-only --dry-run
 
-To make the accounts for real, get a key from the Firebase Console (Project settings > Service accounts >
-Generate new private key) and save it here as `service-account.json`. Git ignores it. Never share it.
+To make the student accounts for real:
 
-    GOOGLE_APPLICATION_CREDENTIALS=service-account.json npm run accounts -- path/to/roster.config.json --project ams-physics
+    GOOGLE_APPLICATION_CREDENTIALS=service-account.json npm run accounts -- path/to/roster.config.json --students-only --project ams-physics
 
 Running it again is safe: accounts that exist are skipped. Add `--update-passwords` after changing passwords.
 

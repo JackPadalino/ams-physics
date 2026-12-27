@@ -14,6 +14,7 @@
 // --password / --teacher-password override the roster for students / the teacher.
 // Each account gets physicsUsers/{uid} with { email, displayName, role: "teacher" | "student" }.
 //
+// --students-only  skips the roster's teacher (the teacher account is made by create-teacher.mjs).
 // --emulator  uses the local emulators (start them with `npm run emulators`).
 // Otherwise it uses the real project; see README.md for the service-account setup.
 // Running it again is safe: existing accounts are skipped (their name and role are updated).
@@ -47,7 +48,7 @@ if (!rosterPath) {
 
 const roster = JSON.parse(readFileSync(rosterPath, "utf8"));
 const people = [
-  ...(roster.lead ? [{ ...roster.lead, role: "teacher", password: teacherPassword ?? roster.lead.password }] : []),
+  ...(roster.lead && !flag("--students-only") ? [{ ...roster.lead, role: "teacher", password: teacherPassword ?? roster.lead.password }] : []),
   ...(roster.students ?? []).map((s) => ({ ...s, role: "student", password: studentPassword ?? (s.password || roster.defaultStudentPassword) })),
 ];
 const problems = people.filter((p) => !/^[^@\s]+@[^@\s]+$/.test(p.email ?? "") || !p.displayName);
