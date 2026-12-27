@@ -43,8 +43,8 @@ let user = await auth.getUserByEmail(email).catch((e) => { if (e.code === 'auth/
 const existed = !!user;
 if (user) await auth.updateUser(user.uid, { password });
 else user = await auth.createUser({ email, password, displayName: 'AMS Teacher' });
-await db.doc(`physicsUsers/${user.uid}`).set({ email, displayName: 'AMS Teacher', role: 'teacher', updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+await db.doc(`users/${user.uid}`).set({ email, displayName: 'AMS Teacher', role: 'teacher', updatedAt: FieldValue.serverTimestamp() }, { merge: true });
 console.log(`${existed ? 'Password changed for' : 'Made'} the teacher account "${username}".`);
-const teachers = (await db.collection('physicsUsers').where('role', '==', 'teacher').get()).docs.map((d) => d.data().email.split('@')[0]);
+const teachers = (await db.collection('users').where('role', '==', 'teacher').get()).docs.map((d) => d.data().email.split('@')[0]);
 console.log(`Teacher accounts: ${teachers.join(', ')}`);
 process.exit(0);

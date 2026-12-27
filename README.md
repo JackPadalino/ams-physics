@@ -11,6 +11,12 @@ Only the `public/` folder is published. Keep keys and class lists out of it.
 | `firestore.rules` | Who can read and write saved work |
 | `scripts/create-accounts.mjs` | Makes accounts from a roster |
 
+## Classes
+
+A teacher makes classes on the My classes page, each with a name, a period and its own 6-character join code.
+Students need an account first; then they type the code on their home page. Deleting a class or taking a
+student out of one keeps the student's account and work.
+
 ## Accounts
 
 First get a key from the Firebase Console (Project settings > Service accounts > Generate new private key) and

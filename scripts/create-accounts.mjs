@@ -12,7 +12,7 @@
 // ticketapp's set-role-passwords.js does it (the teacher gets lead.password;
 // each student gets their own password, or defaultStudentPassword).
 // --password / --teacher-password override the roster for students / the teacher.
-// Each account gets physicsUsers/{uid} with { email, displayName, role: "teacher" | "student" }.
+// Each account gets users/{uid} with { email, displayName, role: "teacher" | "student" }.
 //
 // --students-only  skips the roster's teacher (the teacher account is made by create-teacher.mjs).
 // --emulator  uses the local emulators (start them with `npm run emulators`).
@@ -101,7 +101,7 @@ for (const person of people) {
     user = await auth.createUser({ email, password, displayName: person.displayName });
     created++;
   }
-  await db.doc(`physicsUsers/${user.uid}`).set(
+  await db.doc(`users/${user.uid}`).set(
     { email, displayName: person.displayName, role: person.role, updatedAt: FieldValue.serverTimestamp() },
     { merge: true },
   );

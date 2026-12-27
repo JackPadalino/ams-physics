@@ -10,7 +10,7 @@ for (const [username, displayName, role] of [['teacher', 'Test Teacher', 'teache
   const who = { email: `${username}@amsbronx.org`, password: PASSWORD, returnSecureToken: true };
   let account = await post(`${AUTH}/accounts:signUp?key=demo-key`, who);
   if (!account.localId) account = await post(`${AUTH}/accounts:signInWithPassword?key=demo-key`, who);
-  const res = await fetch(`${DOCS}/physicsUsers/${account.localId}`, {      // "Bearer owner" lets the emulator skip the rules
+  const res = await fetch(`${DOCS}/users/${account.localId}`, {      // "Bearer owner" lets the emulator skip the rules
     method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer owner' },
     body: JSON.stringify({ fields: { email: { stringValue: who.email }, displayName: { stringValue: displayName }, role: { stringValue: role } } }),
   });
