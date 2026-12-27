@@ -315,6 +315,38 @@ a.cell:hover { transform: translate(-1px, -1px); box-shadow: var(--shadow-sm); }
 .modal label { display: block; margin-top: 14px; font-weight: 700; }
 .modal input { display: block; width: 100%; margin-top: 5px; padding: 9px 12px; border: 2px solid var(--ink); border-radius: 10px; background: var(--surface); font-weight: 400; }
 .modal .class-form .note { margin-top: 16px !important; }
+.modal.wide { width: min(720px, calc(100% - 32px)); }
+.modal textarea, .modal select { display: block; width: 100%; margin-top: 5px; padding: 9px 12px; border: 2px solid var(--ink); border-radius: 10px; background: var(--surface); font: inherit; font-weight: 400; }
+/* our own arrow, because the browser's sits right against the border */
+.modal select { appearance: none; padding-right: 32px; text-overflow: ellipsis; background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%23000' stroke-width='1.6'%3E%3Cpath d='M1.5 1.5 6 6l4.5-4.5'/%3E%3C/svg%3E") no-repeat right 8px center; }
+.modal small { display: block; margin-top: 4px; font-size: 14px; font-weight: 400; line-height: 1.4; color: var(--muted); }
+.modal .short { width: 8em; }
+.modal .tickbox { display: flex; align-items: flex-start; gap: 10px; font-weight: 400; }
+.modal .tickbox input, .opt input[type=radio] { width: 20px; height: 20px; flex: none; margin: 3px 0 0; accent-color: var(--accent); }
+.modal h3 { margin: 18px 0 0; font-size: 17px; }
+.opts { display: grid; gap: 12px; margin: 10px 0; }
+.opt { display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; align-items: center; padding: 10px 12px; border: 2px solid var(--border); border-radius: 12px; background: var(--surface-2); }
+.opt.marked { grid-template-columns: auto 1fr auto; }
+.opt.marked .sub { grid-column: 2; }
+.opt input:not([type=radio]), .opt textarea { margin: 0; }
+.opt:has(:checked) { background: var(--good-soft); border-color: var(--good); }
+
+/* editing a class's questions */
+.edit-step { margin-bottom: 26px; padding: 18px 20px 20px; }
+.edit-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px 16px; }
+.edit-head .edit-do { max-width: none; }
+.edit-text { margin: 10px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.edit-step .dim { margin: 8px 0 0; font-size: 15px; }
+.edit-head h2 { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 21px; }
+.edit-q { display: grid; grid-template-columns: 1fr auto; gap: 8px 16px; margin-top: 14px; padding: 14px 16px; border: 2px solid var(--ink); border-radius: 12px; background: var(--surface-2); }
+.edit-q h3 { margin: 6px 0 4px; font-size: 17px; line-height: 1.35; overflow-wrap: anywhere; }
+.edit-q ul { margin: 0; padding: 0; list-style: none; font-size: 15px; color: var(--muted); }
+.edit-q li.yes { color: var(--good); font-weight: 700; }
+.edit-q p { margin: 0; font-size: 15px; color: var(--muted); overflow-wrap: anywhere; }
+.edit-do { display: flex; flex-wrap: wrap; align-content: flex-start; justify-content: flex-end; gap: 8px; max-width: 190px; }
+.edit-step > .btn { margin-top: 16px; }
+.pill.changed { background: var(--yellow); }
+.lesson-name .btn { margin-left: 8px; }
 .modal-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; margin-top: 20px; }
 .modal-actions .danger { margin-right: auto; }
 .danger { color: var(--bad); }
@@ -334,7 +366,9 @@ a.cell:hover { transform: translate(-1px, -1px); box-shadow: var(--shadow-sm); }
   .stats.three .stat { padding: 12px; }
   .stats.three .stat span { font-size: 14px; }
   .dash-head h1 { font-size: 32px; }
-  .who .teacher, .avatar { display: none; }
+  .who .teacher, .avatar, .who .to-lessons, .topbar:not(.lesson .topbar) .status { display: none; }
+  .edit-q { grid-template-columns: 1fr; }
+  .edit-do { justify-content: flex-start; max-width: none; }
   .lesson { height: auto; min-height: 100dvh; }
   .split { display: flex; flex-direction: column; }
   .stage { order: -1; height: 56vh; position: sticky; top: 0; z-index: 2; }

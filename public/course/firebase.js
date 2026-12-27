@@ -79,7 +79,18 @@ export async function createClass(teacherId, name, period) {
   }
 }
 export const renameClass = (id, name, period) => updateDoc(doc(db, 'classes', id), { name, period });
+// A class's own versions of the lessons (see versions.js): { 'sound/what-is-sound': { questions, sections, order }, ... }
+//   classes/{id}/lessons/{unit~lesson}     { steps: JSON, updatedAt }
+export async function getEdits(classId) {
+  const snap = await getDocs(collection(db, 'classes', classId, 'lessons'));
+  return Object.fromEntries(snap.docs.map((d) => [d.id.replace('~', '/'), JSON.parse(d.data().steps)]));
+}
+export function putEdits(classId, id, steps) {  // nothing changed any more = back to the original
+  const at = doc(db, 'classes', classId, 'lessons', id.replace('/', '~'));
+  return Object.keys(steps).length ? setDoc(at, { steps: JSON.stringify(steps), updatedAt: serverTimestamp() }) : deleteDoc(at);
+}
 export async function deleteClass({ id, code }) {   // students' accounts and work are kept
+  for (const lesson of Object.keys(await getEdits(id))) await putEdits(id, lesson, {});
   const members = await getMembers(id);
   while (members.length) {
     const batch = writeBatch(db);
@@ -95,8 +106,10 @@ export const getClasses = (teacherId) => listOf(query(collection(db, 'classes'),
 export const getMembers = (classId) => listOf(classId ? query(collection(db, 'classMembers'), where('classId', '==', classId)) : collection(db, 'classMembers'));
 export const removeMember = (classId, uid) => deleteDoc(doc(db, 'classMembers', `${classId}_${uid}`));
 
-export async function getMyClasses(uid) {       // the classes a student is in
-  const mine = await listOf(query(collection(db, 'classMembers'), where('uid', '==', uid)));
+const joined = (m) => m.joinedAt?.toMillis?.() ?? 0;
+export const newestFirst = (members) => [...members].sort((a, b) => joined(b) - joined(a) || a.classId.localeCompare(b.classId));
+export async function getMyClasses(uid) {       // the classes a student is in, the one they joined last first
+  const mine = newestFirst(await listOf(query(collection(db, 'classMembers'), where('uid', '==', uid))));
   const found = await Promise.all(mine.map((m) => getDoc(doc(db, 'classes', m.classId)).catch(() => null)));
   return found.filter((d) => d?.exists()).map((d) => ({ id: d.id, ...d.data() }));
 }
@@ -114,8 +127,8 @@ export async function getWork(uid) {            // { 'sound/what-is-sound': reco
   const snap = await getDocs(collection(db, 'physicsWork', uid, 'lessons'));
   return Object.fromEntries(snap.docs.map((d) => [d.data().lesson, d.data()]));
 }
-export function putWork(uid, id, { step, reached, tasks, answers, done, at }) {
-  const clean = JSON.parse(JSON.stringify({ step, reached, tasks, answers, done, at }));     // no gaps in lists: Firestore refuses them
+export function putWork(uid, id, { step, reached, order, tasks, answers, done, at }) {
+  const clean = JSON.parse(JSON.stringify({ step, reached, order, tasks, answers, done, at }));     // no gaps in lists: Firestore refuses them
   return setDoc(workDoc(uid, id), { ...clean, lesson: id, updatedAt: serverTimestamp() });
 }
 export const deleteWork = (uid, id) => deleteDoc(workDoc(uid, id));

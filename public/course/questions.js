@@ -38,12 +38,13 @@ const write = {
   html: (q, a) => `<textarea rows="4" data-key="${q.id}" data-write aria-label="Your answer" ${a.sent ? '' : 'placeholder="Write in full sentences."'}>${esc(a.text)}</textarea>
     ${a.sent ? '' : `<button class="btn small" data-key="${q.id}-send" data-send>Submit answer</button>`}
     <div aria-live="polite">${a.short ? note('hint', `Say a little more. Aim for at least ${q.min} words.`) : ''}
-    ${a.sent ? `<div class="note look"><b>Read your answer again. Did you…</b><ul>${q.look.map((l) => `<li>${l}</li>`).join('')}</ul>You can still change it above.</div>` : ''}</div>`,
+    ${!a.sent ? '' : q.look.length ? `<div class="note look"><b>Read your answer again. Did you…</b><ul>${q.look.map((l) => `<li>${l}</li>`).join('')}</ul>You can still change it above.</div>` : note('', 'Submitted. You can still change it above.')}</div>`,
   send(q, a) { a.short = !enough(q, a); if (!a.short) a.sent = true; },
 };
 
 // ---------- fill in the blank ----------
-const plain = (s) => (s ?? '').toLowerCase().replace(/[^a-z ]/g, '').replace(/\s+/g, ' ').trim();
+// just the letters and numbers, so capitals and punctuation don't matter (but 3.5 and -5 keep their marks)
+const plain = (s) => (s ?? '').toLowerCase().replace(/[^\p{L}\p{N} .-]/gu, '').replace(/[.-](?!\d)/g, '').replace(/\s+/g, ' ').trim();
 function typos(a, b) {                          // how many letters apart two words are
   let row = Array.from({ length: b.length + 1 }, (_, j) => j);
   for (let i = 1; i <= a.length; i++) {
@@ -54,17 +55,17 @@ function typos(a, b) {                          // how many letters apart two wo
   return row[b.length];
 }
 function blankRight(q, i, typed) {
-  const t = plain(typed), fits = (b) => b.accept.includes(t);
+  const t = plain(typed), fits = (b) => b.accept.some((w) => plain(w) === t);
   if (!t) return false;
   if (fits(q.blanks[i])) return true;
-  if (q.blanks.some((b) => fits(b)) || q.bank?.includes(t)) return false;      // a real word, in the wrong place
-  return q.blanks[i].accept.some((w) => w.length >= 8 && typos(w, t) <= 2);    // forgive small spelling slips
+  if (q.blanks.some((b) => fits(b)) || q.bank?.some((w) => plain(w) === t)) return false;      // a real word, in the wrong place
+  return q.blanks[i].accept.some((w) => w.length >= 8 && !/\d/.test(w + t) && typos(plain(w), t) <= 2);    // forgive small spelling slips
 }
 const fill = {
   answered: (q, a) => !!a.ok,
   html(q, a) {
     const good = a.good ?? [], bad = a.bad ?? [];
-    return `${q.bank ? `<p class="bank-words"><b>Word bank:</b> ${q.bank.join(', ')}</p>` : ''}
+    return `${q.bank ? `<p class="bank-words"><b>Word bank:</b> ${esc(q.bank.join(', '))}</p>` : ''}
       <p class="fill">${q.text.replace(/\[\[(\d)\]\]/g, (_, i) => `<input type="text" class="${good[i] ? 'right' : bad[i] ? 'wrong' : ''}" data-key="${q.id}-${i}" data-blank="${i}" value="${esc(a.typed?.[i])}"
         aria-label="Blank ${+i + 1}" ${bad[i] ? 'aria-invalid="true"' : ''} ${good[i] ? 'readonly' : ''} autocomplete="off" autocapitalize="none" spellcheck="false">`)}</p>
       ${a.ok ? '' : `<button class="btn small" data-key="${q.id}-check" data-check>Check</button>`}

@@ -21,7 +21,7 @@ export async function loadFor(user) {
 }
 export const watchStatus = (fn) => { onStatus = fn; };     // fn('saving' | 'saved' | 'offline')
 
-// One lesson's record: { step (open now), reached (furthest step), tasks, answers, done, at (when it last changed) }
+// One lesson's record: { step (open now), reached (furthest step), order (the steps' ids), tasks, answers, done, at (when it last changed) }
 export const record = (id) => (all[id] ??= { step: 0, reached: 0, tasks: {}, answers: {}, done: false });
 export const started = (id) => !!all[id] && (all[id].reached > 0 || Object.keys(all[id].tasks).length > 0);
 export const isDone = (id) => !!all[id]?.done;
