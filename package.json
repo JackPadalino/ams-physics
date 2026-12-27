@@ -3,13 +3,23 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "site": "python3 -m http.server 8347 --bind 127.0.0.1 --directory public",
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
     "emulators": "npx -y firebase-tools@15.38.1 emulators:start --project demo-ams-physics --only auth,firestore",
     "seed": "node scripts/seed-emulators.mjs",
     "teacher": "node scripts/create-teacher.mjs",
     "accounts": "node scripts/create-accounts.mjs"
   },
+  "dependencies": {
+    "firebase": "^13.5.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router-dom": "^7.18.8"
+  },
   "devDependencies": {
-    "firebase-admin": "^14.5.1"
+    "@vitejs/plugin-react": "^6.4.0",
+    "firebase-admin": "^14.5.1",
+    "vite": "^8.4.6"
   }
 }

@@ -1,0 +1,25 @@
+@media (max-width: 1100px) { .dash { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 820px) {
+  .stats { grid-template-columns: repeat(2, 1fr); }
+  .stats.three { gap: 10px; }
+  .stats.three .stat { padding: 12px; }
+  .stats.three .stat span { font-size: 14px; }
+  .dash-head h1 { font-size: 32px; }
+  .who .teacher, .avatar, .who .to-lessons, .topbar:not(.lesson .topbar) .status { display: none; }
+  .edit-q { grid-template-columns: 1fr; }
+  .edit-do { justify-content: flex-start; max-width: none; }
+  .lesson { height: auto; min-height: 100dvh; }
+  .split { display: flex; flex-direction: column; }
+  .stage { order: -1; height: 56vh; position: sticky; top: 0; z-index: 2; }
+  .panel { border-right: 0; }
+  .panel-body { overflow: visible; }
+  .panel-foot { position: sticky; bottom: 0; }
+  .topbar { padding: 0 12px; gap: 10px; }
+  .who { gap: 10px; }
+  .who .name, .brand + .crumbs span:not(.here), .crumbs .here::before { display: none !important; }
+  .lesson .brand { font-size: 0; gap: 0; }
+  .card { grid-template-columns: 46px 1fr; gap: 14px; }
+  .card .icon { width: 46px; height: 46px; font-size: 22px; }
+  .card > .btn { grid-column: 2; justify-self: start; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
