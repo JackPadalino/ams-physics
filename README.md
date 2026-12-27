@@ -20,6 +20,13 @@ their school email. Next time they sign in with that email and the student passw
 account type a new code on their home page. Deleting a class or taking a
 student out of one keeps the student's account and work.
 
+## Editing lessons
+
+Each class can have its own version of a lesson. On a class's page, Edit lesson lets the teacher add, title, move and
+delete sections (the lesson's steps), and add, change, move and delete questions. The originals stay in
+`public/course/content/`. Only what a teacher changed is saved in the database, so a later change to `content/`
+doesn't show up in the parts a class has already changed. `public/course/versions.js` explains the format.
+
 ## Accounts
 
 First get a key from the Firebase Console (Project settings > Service accounts > Generate new private key) and

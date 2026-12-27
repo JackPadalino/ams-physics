@@ -52,6 +52,20 @@ service cloud.firestore {
       allow update: if isTeacher() && resource.data.teacherId == request.auth.uid && named(request.resource.data)
                     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'period']);
       allow delete: if isTeacher() && resource.data.teacherId == request.auth.uid;
+
+      // The class's own versions of the lessons: { steps, updatedAt }. Its members read them; only its teacher changes them.
+      match /lessons/{lessonId} {
+        function myClass() {
+          return isTeacher() && get(/databases/$(database)/documents/classes/$(classId)).data.teacherId == request.auth.uid;
+        }
+        allow read: if isTeacher() || (request.auth != null
+                    && exists(/databases/$(database)/documents/classMembers/$(classId + '_' + request.auth.uid)));
+        allow create, update: if myClass()
+                    && request.resource.data.keys().hasOnly(['steps', 'updatedAt'])
+                    && request.resource.data.steps is string && request.resource.data.steps.size() < 300000
+                    && request.resource.data.updatedAt == request.time;
+        allow delete: if myClass();
+      }
     }
 
     // Which class a join code opens: { classId }. The code is the document's id, so two classes can never share one:
@@ -85,9 +99,9 @@ service cloud.firestore {
     // One person's work on one lesson. Only they can write it. The teacher can read it, or reset it by deleting it.
     match /physicsWork/{uid}/lessons/{lessonId} {
       function valid(d) {
-        return d.keys().hasOnly(['lesson', 'step', 'reached', 'tasks', 'answers', 'done', 'at', 'updatedAt'])
+        return d.keys().hasOnly(['lesson', 'step', 'reached', 'order', 'tasks', 'answers', 'done', 'at', 'updatedAt'])
             && d.lesson is string && d.step is int && d.reached is int
-            && d.tasks is map && d.answers is map && d.done is bool
+            && (!('order' in d) || d.order is list) && d.tasks is map && d.answers is map && d.done is bool
             && d.updatedAt == request.time;
       }
       allow read: if isSelf(uid) || isTeacher();

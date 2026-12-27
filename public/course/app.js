@@ -6,14 +6,16 @@
 // Everyone signs in first. For teachers, every step is open and pasting works.
 import { units } from './content/sound.js';
 import { record, save as saveWork, started, isDone, startOver, loadFor, flush, watchStatus } from './progress.js';
-import { watchUser, signIn, createAccount, isSchoolEmail, cleanCode, leaveAccount, getProfile, getMyClasses, joinClass, CODE_LENGTH } from './firebase.js';
+import { watchUser, signIn, createAccount, isSchoolEmail, cleanCode, leaveAccount, getProfile, getMyClasses, joinClass, getEdits, CODE_LENGTH } from './firebase.js';
+import { withEdits, fit } from './versions.js';
+import { editPage, pickClass } from './editor.js';
 import { classesPage, classPage, studentPage, classLabel } from './teacher.js';
 import { mountTube } from './tube.js';
 import { questionHTML, isAnswered, listen, tally, esc } from './questions.js';
 import { allowPasting } from './clipboard.js';
 
 const app = document.getElementById('app');
-let myClasses = [];         // the classes a student has joined
+let myClasses = [];         // the classes a student has joined, the newest first
 let registering = false;    // while a new account is being made
 let me = null;              // who is signed in: { uid, displayName, role }
 const isTeacher = () => me?.role === 'teacher';
@@ -24,7 +26,7 @@ const initials = (name) => name.split(/\s+/).filter(Boolean).map((w) => w[0]).jo
 function topbar(crumbs) {
   return `<header class="topbar"><a class="brand" href="#/"><span class="logo">~</span> AMS Physics</a>
     <nav class="crumbs" aria-label="Breadcrumb">${crumbs.map((c, i) => `<span${i === crumbs.length - 1 ? ' class="here"' : ''}>${c.to ? `<a href="${c.to}">${c.t}</a>` : c.t}</span>`).join('')}</nav>
-    <div class="who"><span class="status" role="status"></span>${isTeacher() ? '<a href="#/teacher">My classes</a>' : ''}${isTeacher() ? `<em class="pill teacher">Teacher</em><span class="avatar" aria-hidden="true">${esc(initials(me.displayName))}</span>` : ''}<span class="name">${esc(me.displayName)}</span><button data-out>Sign out</button></div></header>`;
+    <div class="who"><span class="status" role="status"></span>${isTeacher() ? '<a class="to-lessons" href="#/">Lessons</a><a href="#/teacher">My classes</a>' : ''}${isTeacher() ? `<em class="pill teacher">Teacher</em><span class="avatar" aria-hidden="true">${esc(initials(me.displayName))}</span>` : ''}<span class="name">${esc(me.displayName)}</span><button data-out>Sign out</button></div></header>`;
 }
 const bar = (n, max, label) => `<div class="progress" role="progressbar" aria-label="${label}" aria-valuemin="0" aria-valuemax="${max}" aria-valuenow="${n}"><i style="width:${max ? n / max * 100 : 0}%"></i></div>`;
 
@@ -86,25 +88,56 @@ function unitPage(u) {
       <div class="hero-side"><div class="row"><span>Unit progress</span><b>${done} of ${u.lessons.length} lessons</b></div>${bar(done, u.lessons.length, 'Unit progress')}
       ${next ? `<a class="btn primary wide" href="#/${lessonId(u, next)}">${started(lessonId(u, next)) ? 'Continue' : 'Start'}: ${next.title}</a>` : '<p class="allset">You’ve finished every lesson that’s ready.</p>'}</div></section>
     <section class="cards">${u.lessons.map((l, i) => {
-      const id = lessonId(u, l), fin = isDone(id), r = started(id) ? record(id) : null;
+      const id = lessonId(u, l), fin = isDone(id), r = started(id) || fin ? record(id) : null;
+      const count = l.soon ? 0 : r?.order?.length ?? l.steps.length;       // their class may have more or fewer
       const inner = `<span class="icon">${l.icon}</span><span class="grow"><b class="title">Lesson ${i + 1}: ${l.title}
           ${fin ? '<em class="pill good">✓ Done</em>' : r ? '<em class="pill">In progress</em>' : ''}</b>
         <span class="desc">${l.description}</span>
-        ${l.soon ? '' : `<span class="meta">${bar(fin ? l.steps.length : r ? r.reached : 0, l.steps.length, `${l.title} progress`)} ${l.steps.length} steps, about ${l.minutes} minutes</span>`}</span>`;
+        ${l.soon ? '' : `<span class="meta">${bar(fin ? count : r ? r.reached : 0, count, `${l.title} progress`)} ${count} steps, about ${l.minutes} minutes</span>`}</span>`;
+      if (l.soon && isTeacher()) return `<a class="card c-${l.color} soon" href="#/${id}">${inner}<span class="btn">Look inside</span></a>`;
       return l.soon ? `<div class="card c-${l.color} soon">${inner}<span class="btn off">Coming soon</span></div>`
         : `<a class="card c-${l.color}${l === next ? ' current' : ''}" href="#/${id}">${inner}<span class="btn ${l === next ? 'primary' : ''}">${fin ? 'Review' : r ? 'Continue' : 'Start'}</span></a>`;
     }).join('')}</section>
     ${exploreCard()}</main>`;
 }
 
+// a lesson that isn't built yet: only teachers can open it
+function soonPage(u, l) {
+  document.title = `${l.title} · AMS Physics`;
+  app.innerHTML = topbar([{ t: u.title, to: `#/${u.id}` }, { t: l.title }]) + `<main class="page"><h1 class="big">${l.title}</h1><p class="lead">${l.description}</p>
+    <p>This lesson hasn’t been built yet, so there are no steps or questions to open. Students see it as “Coming soon”. You can already show its ideas with the simulator.</p>
+    <p><a class="btn primary" href="explore.html">Open the simulator</a> <a class="btn" href="#/${u.id}">Back to the unit</a></p></main>`;
+}
+
 // ---------- lesson ----------
-function lessonPage(u, l) {
-  const id = lessonId(u, l), rec = record(id), save = () => saveWork(id), number = u.lessons.indexOf(l) + 1;
+// Opens a lesson with the questions its class uses. Students get their own class's; a teacher can look at any class's.
+async function openLesson(u, l, asked) {
+  const here = location.hash, still = () => me && location.hash === here;
+  app.innerHTML = topbar([{ t: u.title, to: `#/${u.id}` }]) + '<main class="page"><p class="lead">Loading…</p></main>';
+  const load = async () => { const c = isTeacher() ? asked : myClasses[0]?.id; return c ? (await getEdits(c))[lessonId(u, l)] : undefined; };
+  let steps;
+  try {
+    steps = await load().catch(async (err) => {
+      if (isTeacher() || err.code !== 'permission-denied') throw err;
+      myClasses = await getMyClasses(me.uid);     // they were taken out of that class
+      return load();
+    });
+  } catch (err) {
+    console.warn(err);
+    if (!still()) return;
+    app.querySelector('main').innerHTML = '<p class="lead">Couldn’t load this lesson. Check your internet, then try again.</p><button class="btn primary">Try again</button>';
+    app.querySelector('main button').onclick = show;
+    return;
+  }
+  if (still()) lessonPage(u, withEdits(l, steps), isTeacher() ? asked : null);
+}
+function lessonPage(u, l, classId) {
+  const id = lessonId(u, l), rec = Object.assign(record(id), fit(l, record(id)), { order: l.steps.map((s) => s.id) }), save = () => saveWork(id), number = u.lessons.findIndex((x) => x.id === l.id) + 1;
   document.title = `${l.title} · AMS Physics`;
   if (isTeacher()) rec.reached = Math.max(rec.reached, l.steps.length - 1);
   app.innerHTML = `<div class="lesson c-${l.color}">${topbar([{ t: u.title, to: `#/${u.id}` }, { t: `Lesson ${number}` }])}
     <div class="split">
-      <section class="panel"><div class="panel-head"><div class="lesson-name">Lesson ${number}: ${l.title}</div><nav class="steps" aria-label="Steps"></nav><h1 tabindex="-1"></h1></div>
+      <section class="panel"><div class="panel-head"><div class="lesson-name">Lesson ${number}: ${l.title}${isTeacher() ? ' <button class="btn small" id="edit">Edit lesson</button>' : ''}</div><nav class="steps" aria-label="Steps"></nav><h1 tabindex="-1"></h1></div>
         <div class="panel-body"></div><div class="panel-foot"></div></section>
       <section class="stage" aria-label="Simulation">
         <div class="screen"><iframe title="Sound wave simulation" src="explore.html?embed=1" allow="autoplay"></iframe><div class="tube-box" hidden></div><div class="loading">Loading the air…</div></div>
@@ -114,6 +147,7 @@ function lessonPage(u, l) {
   const $ = (q) => app.querySelector(q);
   const frame = $('iframe'), tubeBox = $('.tube-box'), body = $('.panel-body'), foot = $('.panel-foot'), controls = $('.controls');
   let sim = null, tube = null, ended = false;
+  if (isTeacher()) $('#edit').onclick = () => { if (classId) location.hash = `#/teacher/class/${classId}/${id}/edit`; else pickClass(me.uid, id); };
   let live = {};                                // what the control buttons show: { frozen, tone, particles, bubble, speed }
   const step = () => l.steps[rec.step];
 
@@ -141,8 +175,8 @@ function lessonPage(u, l) {
   }).join('')}</ol></div>`;
   function recallHTML(s) {                      // look back at the guess, once this step's question is answered
     if (!s.recall || !s.questions.every(answered)) return '';
-    const q = l.steps.find((x) => x.id === s.recall.step).questions.find((x) => x.id === s.recall.question), pick = rec.answers[q.id]?.pick;
-    if (pick === undefined) return '';
+    const q = l.steps.find((x) => x.id === s.recall.step)?.questions.find((x) => x.id === s.recall.question), pick = rec.answers[s.recall.question]?.pick;
+    if (!q || pick === undefined) return '';       // the teacher may have taken that question out
     return `<div class="recall"><b>Your first guess</b><p>“${q.choices[pick].text}”</p><p>${pick === s.recall.right ? s.recall.yes : s.recall.no}</p></div>`;
   }
   function drawBody() {
@@ -165,7 +199,7 @@ function lessonPage(u, l) {
   function drawHead() {
     $('.panel-head h1').textContent = step().title;
     $('.steps').innerHTML = l.steps.map((s, i) => `<button class="${i === rec.step ? 'now' : i < rec.reached || rec.done ? 'ok' : ''}" data-step="${i}" ${i > rec.reached && !rec.done ? 'disabled' : ''}
-      aria-label="Step ${i + 1}: ${s.title}" title="${s.title}" ${i === rec.step ? 'aria-current="step"' : ''}>${i + 1}</button>`).join('');
+      aria-label="Step ${i + 1}: ${esc(s.title)}" title="${esc(s.title)}" ${i === rec.step ? 'aria-current="step"' : ''}>${i + 1}</button>`).join('');
   }
   listen(body, {
     find: (qid) => ({ q: step().questions.find((q) => q.id === qid), a: (rec.answers[qid] ??= {}) }),
@@ -311,13 +345,13 @@ document.addEventListener('click', async (e) => {
 const STATUS = { saving: 'Saving…', saved: 'Saved', offline: 'Not saved yet. Check your internet.' };
 watchStatus((s) => { const el = app.querySelector('.status'); if (el) el.textContent = STATUS[s]; });
 
-//   #/teacher   #/teacher/class/{id or all}/{unit}/{lesson}   #/teacher/student/{uid}/{unit}/{lesson}/{class it was opened from}/{step to show}
+//   #/teacher   #/teacher/class/{id or all}/{unit}/{lesson}   the same + /edit to change its questions   #/teacher/student/{uid}/{unit}/{lesson}/{class it was opened from}/{step to show}
 async function teacherPage(what, which, unit, lesson, from, step) {
   const id = unit && lesson && `${unit}/${lesson}`;
   document.title = 'My classes · AMS Physics';
   app.innerHTML = topbar([]) + '<main class="page wide"><p class="lead">Loading…</p></main>';
   const box = app.querySelector('main');
-  try { await (what === 'student' ? studentPage(box, units, which, id, from, step) : what === 'class' ? classPage(box, units, me.uid, which, id) : classesPage(box, me.uid)); }
+  try { await (what === 'student' ? studentPage(box, units, which, id, from, step) : what === 'class' && from === 'edit' ? editPage(box, units, me.uid, which, id) : what === 'class' ? classPage(box, units, me.uid, which, id) : classesPage(box, me.uid)); }
   catch (err) { console.warn(err); box.innerHTML = '<p class="lead">Couldn’t load this page. Check your internet, then refresh the page.</p>'; }
 }
 
@@ -325,9 +359,9 @@ function show() {
   if (!me) return;
   leave(); leave = () => {};
   const [unitId, slug, ...rest] = location.hash.replace(/^#\/?/, '').split('/');
-  const u = units.find((x) => x.id === unitId), l = u?.lessons.find((x) => x.id === slug && !x.soon);
+  const u = units.find((x) => x.id === unitId), l = u?.lessons.find((x) => x.id === slug && (!x.soon || isTeacher()));
   if (unitId === 'teacher' && isTeacher()) teacherPage(slug, ...rest);
-  else if (l) lessonPage(u, l); else if (u) unitPage(u); else homePage();
+  else if (l?.soon) soonPage(u, l); else if (l) openLesson(u, l, rest[0]); else if (u) unitPage(u); else homePage();
   scrollTo(0, 0);
 }
 addEventListener('hashchange', show);
