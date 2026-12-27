@@ -2,8 +2,8 @@
 // On your own computer (localhost) this uses the local emulators, so testing never touches real accounts or work.
 // The settings below only name the project. They aren't secret: firestore.rules is what protects the data.
 import { initializeApp } from '../vendor/firebase/firebase-app.js';
-import { getAuth, connectAuthEmulator, onAuthStateChanged, signInWithEmailAndPassword, signOut } from '../vendor/firebase/firebase-auth.js';
-import { getFirestore, connectFirestoreEmulator, doc, getDoc, getDocs, collection, setDoc, updateDoc, deleteDoc, writeBatch, query, where, serverTimestamp } from '../vendor/firebase/firebase-firestore-lite.js';
+import { getAuth, connectAuthEmulator, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut } from '../vendor/firebase/firebase-auth.js';
+import { getFirestore, connectFirestoreEmulator, doc, getDoc, getDocs, collection, setDoc, deleteDoc, writeBatch, query, where, serverTimestamp } from '../vendor/firebase/firebase-firestore-lite.js';
 
 const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
 const app = initializeApp(LOCAL ? { apiKey: 'demo-key', projectId: 'demo-ams-physics' } : {
@@ -19,11 +19,36 @@ if (LOCAL) {
 }
 
 // ---------- accounts ----------
-const EMAIL_DOMAIN = 'amsbronx.org';            // students type just the part of their school email before the @
+const EMAIL_DOMAIN = 'amsbronx.org';            // added when someone types just the part before the @, like the teacher's username
 export const watchUser = (fn) => onAuthStateChanged(auth, fn);
-export function signIn(username, password) {
-  const name = username.trim().toLowerCase();
-  return signInWithEmailAndPassword(auth, name.includes('@') ? name : `${name}@${EMAIL_DOMAIN}`, password);
+const toEmail = (username) => { const name = username.trim().toLowerCase(); return name.includes('@') ? name : `${name}@${EMAIL_DOMAIN}`; };
+export const signIn = (username, password) => signInWithEmailAndPassword(auth, toEmail(username), password);
+export const isSchoolEmail = (typed) => /^[a-z0-9._-]+@amsbronx\.org$/.test(toEmail(typed));
+export const cleanCode = (typed) => typed.toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+// A student makes their own account and joins their class in one go. Every account gets the password the teacher set
+// for the class. Throws 'no-class' if the code isn't real, or 'no-password' if the teacher hasn't set one.
+export async function createAccount({ displayName, schoolEmail, code }) {
+  const found = await getDoc(doc(db, 'joinCodes', code));       // checked first, so a wrong code never leaves half an account
+  if (!found.exists()) throw Object.assign(new Error('No class has that code'), { code: 'no-class' });
+  const { classId, password } = found.data(), email = toEmail(schoolEmail);
+  if (!password) throw Object.assign(new Error('No student password yet'), { code: 'no-password' });
+  let user;
+  try { ({ user } = await createUserWithEmailAndPassword(auth, email, password)); } catch (e) {
+    if (e.code !== 'auth/email-already-in-use') throw e;
+    // Taken, unless it's this student's own account from a try that was cut off: then carry on from there.
+    const mine = await signInWithEmailAndPassword(auth, email, password).catch(() => null);
+    if (!mine) throw e;
+    if (await getProfile(mine.user.uid)) { await signOut(auth); throw e; }     // a finished account: they need to sign in instead
+    user = mine.user;
+  }
+  try {
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'users', user.uid), { email, displayName, role: 'student', joinedWith: code, createdAt: serverTimestamp() });
+    batch.set(doc(db, 'classMembers', `${classId}_${user.uid}`), { classId, uid: user.uid, code, joinedAt: serverTimestamp() });
+    await batch.commit();
+  } catch (e) { await user.delete().catch(() => signOut(auth)); throw e; }
+  return user;
 }
 export const leaveAccount = () => signOut(auth);
 export async function getProfile(uid) {         // { displayName, role } or null if this account isn't set up for physics
@@ -34,7 +59,7 @@ export const getEveryone = async () => (await getDocs(collection(db, 'users'))).
 
 // ---------- classes ----------
 //   classes/{id}              { name, period, code, teacherId, createdAt }
-//   joinCodes/{code}          { classId }
+//   joinCodes/{code}          { classId, password }     the password new students' accounts get
 //   classMembers/{id_uid}     { classId, uid, code, joinedAt }
 const listOf = async (q) => (await getDocs(q)).docs.map((d) => ({ id: d.id, ...d.data() }));
 const LETTERS = 'BCDFGHJKMNPQRSTVWXYZ23456789';     // no vowels (so no accidental words) and nothing easy to mix up, like 0 and O
@@ -44,16 +69,21 @@ function newCode() {
   while (code.length < CODE_LENGTH) { const [n] = crypto.getRandomValues(new Uint8Array(1)); if (n < 252) code += LETTERS[n % 28]; }
   return code;
 }
-export async function createClass(teacherId, name, period) {
+export async function createClass(teacherId, name, period, password) {
   for (let tries = 0; ; tries++) {
     const code = newCode(), at = doc(collection(db, 'classes')), batch = writeBatch(db);
     batch.set(at, { name, period, code, teacherId, createdAt: serverTimestamp() });
-    batch.set(doc(db, 'joinCodes', code), { classId: at.id });
+    batch.set(doc(db, 'joinCodes', code), { classId: at.id, password });
     try { await batch.commit(); return { id: at.id, name, period, code }; }
     catch (e) { if (e.code !== 'permission-denied' || tries === 3) throw e; }      // that code was taken: try another
   }
 }
-export const renameClass = (id, name, period) => updateDoc(doc(db, 'classes', id), { name, period });
+export function changeClass({ id, code }, name, period, password) {     // a new password is for students who join from now on
+  const batch = writeBatch(db);
+  batch.update(doc(db, 'classes', id), { name, period });
+  batch.update(doc(db, 'joinCodes', code), { password });
+  return batch.commit();
+}
 export async function deleteClass({ id, code }) {   // students' accounts and work are kept
   const members = await getMembers(id);
   while (members.length) {
@@ -66,7 +96,10 @@ export async function deleteClass({ id, code }) {   // students' accounts and wo
   batch.delete(doc(db, 'classes', id));
   await batch.commit();
 }
-export const getClasses = (teacherId) => listOf(query(collection(db, 'classes'), where('teacherId', '==', teacherId)));
+export async function getClasses(teacherId) {
+  const classes = await listOf(query(collection(db, 'classes'), where('teacherId', '==', teacherId)));
+  return Promise.all(classes.map(async (c) => ({ ...c, password: (await getDoc(doc(db, 'joinCodes', c.code))).data()?.password ?? '' })));
+}
 export const getMembers = (classId) => listOf(classId ? query(collection(db, 'classMembers'), where('classId', '==', classId)) : collection(db, 'classMembers'));
 export const removeMember = (classId, uid) => deleteDoc(doc(db, 'classMembers', `${classId}_${uid}`));
 

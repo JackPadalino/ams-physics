@@ -1,5 +1,5 @@
 // The teacher's pages: their classes, one class's progress in a lesson, and one student's answers.
-import { getEveryone, getWork, getProfile, deleteWork, getClasses, getMembers, createClass, renameClass, deleteClass, removeMember } from './firebase.js';
+import { getEveryone, getWork, getProfile, deleteWork, getClasses, getMembers, createClass, changeClass, deleteClass, removeMember } from './firebase.js';
 import { answerHTML, esc, tally } from './questions.js';
 
 const when = (at) => at ? new Date(at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
@@ -11,18 +11,21 @@ const period = (p) => /^\d/.test(p) ? `Period ${p}` : p;           // "3" reads 
 export const classLabel = (c) => `${c.name}, ${period(c.period)}`;
 const getStudents = async () => (await getEveryone()).filter((p) => p.role === 'student').sort(byName);
 
-// The boxes for a class's name and period, for making one or changing one. save(name, period) does the work.
+// The boxes for making a class or changing one. save(name, period, password) does the work.
 const classForm = (button, c = {}) => `<form class="class-form"><label>Class name <input name="title" maxlength="60" value="${esc(c.name)}" placeholder="Physics" autocomplete="off" required></label>
   <label class="short">Period <input name="period" maxlength="20" value="${esc(c.period)}" placeholder="3" autocomplete="off" required></label>
-  <button class="btn primary">${button}</button><p class="note hint" role="alert" hidden></p></form>`;
+  <label>Student password <input name="pass" maxlength="60" value="${esc(c.password)}" autocomplete="off" spellcheck="false" required></label>
+  <button class="btn primary">${button}</button>
+  <p class="about">Every student who joins gets this password. ${c.id ? 'Changing it doesn’t change accounts students already have.' : ''}</p><p class="note hint" role="alert" hidden></p></form>`;
 function onSave(form, save) {
   form.onsubmit = async (e) => {
     e.preventDefault();
-    const name = form.title.value.trim(), per = form.period.value.trim(), oops = form.querySelector('[role=alert]'), go = form.querySelector('button');
+    const name = form.title.value.trim(), per = form.period.value.trim(), pass = form.pass.value.trim(), oops = form.querySelector('[role=alert]'), go = form.querySelector('button');
     const fail = (text) => { oops.textContent = text; oops.hidden = false; go.disabled = false; };
     if (!name || !per) return fail('Give the class a name and a period.');
+    if (pass.length < 6) return fail('The student password needs at least 6 characters.');
     go.disabled = true; oops.hidden = true;
-    try { await save(name, per); } catch (err) { console.warn(err); fail('That didn’t save. Check your internet and try again.'); }
+    try { await save(name, per, pass); } catch (err) { console.warn(err); fail('That didn’t save. Check your internet and try again.'); }
   };
 }
 
@@ -33,14 +36,14 @@ export async function classesPage(box, teacherId, fresh) {
   const real = new Set(students.map((s) => s.uid)), size = (c) => members.filter((m) => m.classId === c.id && real.has(m.uid)).length;
   const placed = new Set(members.filter((m) => classes.some((c) => c.id === m.classId)).map((m) => m.uid)), loose = students.filter((s) => !placed.has(s.uid)).length;
   box.innerHTML = `<h1 class="big">My classes</h1>
-    ${classes.length ? `<p class="lead">Students sign in, then type the join code on their home page.</p>
+    ${classes.length ? `<p class="lead">Put <b>${location.host}</b> and the class’s join code on the board. New students choose <b>Join a class</b>.</p>
       <section class="classes">${classes.map((c) => `<div class="class-card${c.id === fresh ? ' fresh' : ''}"><div><h2><a href="#/teacher/class/${c.id}">${esc(c.name)}</a></h2><p>${esc(period(c.period))}, ${many(size(c), 'student')}</p></div>
         <div class="code"><span>Join code</span><b>${c.code}</b></div></div>`).join('')}</section>`
       : '<p class="lead">Make your first class. You’ll get a join code to give your students.</p>'}
-    <section class="sheet"><h2>New class</h2>${classForm('Create class')}</section>
+    <section class="sheet"><h2>New class</h2>${classForm('Create class', { password: classes.find((c) => c.password)?.password })}</section>
     <p><a href="#/teacher/class/all">All students</a> (${students.length}${loose ? `, ${loose} not in a class yet` : ''})</p>`;
-  onSave(box.querySelector('form'), async (name, per) => {
-    const made = await createClass(teacherId, name, per);
+  onSave(box.querySelector('form'), async (name, per, pass) => {
+    const made = await createClass(teacherId, name, per, pass);
     await classesPage(box, teacherId, made.id);
     box.querySelector('.fresh')?.scrollIntoView({ block: 'center' });
   });
@@ -56,7 +59,7 @@ export async function classPage(box, units, teacherId, classId, lessonId) {
   const rows = await Promise.all(students.map(async (p) => ({ p, rec: (await getWork(p.uid))[now.id] })));
   const done = rows.filter((r) => r.rec?.done).length, going = rows.filter((r) => r.rec && !r.rec.done).length;
   box.innerHTML = `<p><a href="#/teacher">Back to my classes</a></p>
-    <div class="class-head"><div><h1 class="big">${every ? 'All students' : esc(c.name)}</h1>${every ? '' : `<p class="lead">${esc(period(c.period))}, ${many(rows.length, 'student')}</p>`}</div>
+    <div class="class-head"><div><h1 class="big">${every ? 'All students' : esc(c.name)}</h1>${every ? '' : `<p class="lead">${esc(period(c.period))}, ${many(rows.length, 'student')}<br>Student password: ${c.password ? `<b>${esc(c.password)}</b>` : 'not set yet. Add it in Class settings, or nobody new can join.'}</p>`}</div>
       ${every ? '' : `<div class="code large"><span>Join code</span><b>${c.code}</b></div>`}</div>
     <div class="class-bar"><label>Lesson <select id="pick">${lessons.map((x) => `<option value="${x.id}" ${x === now ? 'selected' : ''}>${x.u.title}: ${x.l.title}</option>`).join('')}</select></label>
       <span>${done} finished, ${going} working on it, ${rows.length - done - going} not started</span><button class="btn small" id="refresh">Refresh</button></div>
@@ -75,7 +78,7 @@ export async function classPage(box, units, teacherId, classId, lessonId) {
   box.querySelector('#pick').onchange = (e) => { location.hash = `#/teacher/class/${classId}/${e.target.value}`; };
   box.querySelector('#refresh').onclick = async (e) => { e.target.disabled = true; e.target.textContent = 'Loading…'; await attempt(again); e.target.disabled = false; e.target.textContent = 'Refresh'; };
   if (every) return;
-  onSave(box.querySelector('.class-form'), async (name, per) => { await renameClass(c.id, name, per); await again(); });
+  onSave(box.querySelector('.class-form'), async (name, per, pass) => { await changeClass(c, name, per, pass); await again(); });
   for (const b of box.querySelectorAll('[data-remove]')) b.onclick = () => {
     const { p } = rows[b.dataset.remove];
     if (confirm(`Take ${p.displayName} out of ${classLabel(c)}? Their work is kept, and they can join again with the code.`)) attempt(async () => { await removeMember(c.id, p.uid); await again(); });

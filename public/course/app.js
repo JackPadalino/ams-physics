@@ -6,7 +6,7 @@
 // Everyone signs in first. For teachers, every step is open and pasting works.
 import { units } from './content/sound.js';
 import { record, save as saveWork, started, isDone, startOver, loadFor, flush, watchStatus } from './progress.js';
-import { watchUser, signIn, leaveAccount, getProfile, getMyClasses, joinClass, CODE_LENGTH } from './firebase.js';
+import { watchUser, signIn, createAccount, isSchoolEmail, cleanCode, leaveAccount, getProfile, getMyClasses, joinClass, CODE_LENGTH } from './firebase.js';
 import { classesPage, classPage, studentPage, classLabel } from './teacher.js';
 import { mountTube } from './tube.js';
 import { questionHTML, isAnswered, listen, tally, esc } from './questions.js';
@@ -14,6 +14,7 @@ import { allowPasting } from './clipboard.js';
 
 const app = document.getElementById('app');
 let myClasses = [];         // the classes a student has joined
+let registering = false;    // while a new account is being made
 let me = null;              // who is signed in: { uid, displayName, role }
 const isTeacher = () => me?.role === 'teacher';
 const lessonId = (u, l) => `${u.id}/${l.id}`;
@@ -54,7 +55,7 @@ function joinHTML(problem = '', typed = '') {
 }
 async function join(e) {
   e.preventDefault();
-  const form = e.target, typed = form.code.value, code = typed.toUpperCase().replace(/[^A-Z0-9]/g, ''), go = form.querySelector('button');
+  const form = e.target, typed = form.code.value, code = cleanCode(typed), go = form.querySelector('button');
   const again = (problem) => {
     if (!form.isConnected) return;
     app.querySelector('.join').outerHTML = joinHTML(problem, problem ? typed : '');
@@ -246,26 +247,59 @@ function lessonPage(u, l) {
 }
 
 // ---------- sign in ----------
-function loginPage(notSetUp) {
-  document.title = 'Sign in · AMS Physics';
-  app.innerHTML = `<main class="login"><form class="login-card"><span class="logo">~</span><h1>AMS Physics</h1>
-    ${notSetUp ? '<p>This account isn’t set up for physics yet. Ask your teacher to add you.</p><button class="btn" type="button" data-out>Sign out</button>'
-      : `<p>Sign in with your school username (the part of your email before the @) and the password your teacher gave you.</p>
-      <label>Username<input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
-      <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
-      <p class="note hint" role="alert" hidden></p><button class="btn primary">Sign in</button>`}</form></main>`;
-  const form = app.querySelector('form'), oops = form.querySelector('[role=alert]'), go = form.querySelector('.primary');
+// Signing in, or (making) a student creating their account with the code on the board
+function loginPage({ notSetUp, making } = {}) {
+  document.title = `${making ? 'Join a class' : 'Sign in'} · AMS Physics`;
+  app.innerHTML = `<main class="login"><form class="login-card" novalidate><span class="logo">~</span><h1>${making ? 'Join your class' : 'AMS Physics'}</h1>
+    ${notSetUp ? '<p>This account isn’t finished yet. Sign out, choose Join a class, and fill it in again.</p><button class="btn" type="button" data-out>Sign out</button>'
+      : making ? `<p>Your teacher will give you the join code.</p>
+      <label>Join code<input name="code" class="codebox" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
+      <div class="pair"><label>First name<input name="first" maxlength="29" autocomplete="given-name"></label>
+        <label>Last name<input name="last" maxlength="29" autocomplete="family-name"></label></div>
+      <label>School email<input name="email" inputmode="email" autocomplete="email" autocapitalize="none" spellcheck="false"></label>`
+      : `<p>Sign in with your school email and the password from your teacher.</p>
+      <label>School email<input name="email" inputmode="email" autocomplete="username" autocapitalize="none" spellcheck="false"></label>
+      <label>Password<input name="password" type="password" autocomplete="current-password"></label>`}
+    ${notSetUp ? '' : `<p class="note hint" role="alert" hidden></p><button class="btn primary">${making ? 'Join' : 'Sign in'}</button>
+      <p class="swap">${making ? 'Already joined?' : 'New here?'} <button type="button" class="linkish" id="swap">${making ? 'Sign in' : 'Join a class'}</button></p>`}</form></main>`;
+  if (notSetUp) return;
+  const form = app.querySelector('form'), oops = form.querySelector('[role=alert]'), go = form.querySelector('.primary'), label = go.textContent;
+  const fail = (text, box) => { oops.textContent = text; oops.hidden = false; go.disabled = false; go.textContent = label; box?.focus(); };
+  const busy = (text) => { go.disabled = true; go.textContent = text; oops.hidden = true; };
+  form.querySelector('#swap').onclick = () => { loginPage({ making: !making }); app.querySelector('input').focus(); };
   form.onsubmit = async (e) => {
     e.preventDefault();
-    if (!go) return;
-    go.disabled = true; go.textContent = 'Signing in…'; oops.hidden = true;
-    try { await signIn(form.username.value, form.password.value); } catch (err) {
-      oops.textContent = err.code === 'auth/network-request-failed' ? 'Can’t reach the internet. Check your connection and try again.'
-        : err.code === 'auth/too-many-requests' ? 'Too many tries. Wait a few minutes, then try again.'
-        : 'That username and password don’t match. Check them and try again.';
-      oops.hidden = false; go.disabled = false; go.textContent = 'Sign in';
+    if (go.disabled) return;
+    const empty = [...form.querySelectorAll('input')].find((x) => !x.value.trim());
+    if (empty) return fail('Fill in every box first.', empty);
+    if (making) return register(form, fail, busy);
+    busy('Signing in…');
+    try { await signIn(form.email.value, form.password.value); } catch (err) {
+      fail(accountProblem(err) ?? 'That email and password don’t match. Check them and try again.');
     }
   };
+}
+const accountProblem = (err) => ({
+  'auth/network-request-failed': 'Can’t reach the internet. Check your connection and try again.',
+  'auth/too-many-requests': 'Too many tries. Wait a few minutes, then try again.',
+})[err.code];
+async function register(form, fail, busy) {
+  const code = cleanCode(form.code.value), tidy = (box) => box.value.trim().replace(/\s+/g, ' ');
+  if (code.length !== CODE_LENGTH) return fail(`Join codes have ${CODE_LENGTH} letters and numbers. Check yours and try again.`, form.code);
+  if (!isSchoolEmail(form.email.value)) return fail('Use your school email. It ends in @amsbronx.org.', form.email);
+  busy('Joining…');
+  registering = true;       // Firebase signs them in partway through: wait until the whole account is ready
+  try {
+    const user = await createAccount({ displayName: `${tidy(form.first)} ${tidy(form.last)}`, schoolEmail: form.email.value, code });
+    location.hash = '#/';
+    await enter(user);
+  } catch (err) {
+    console.warn(err);
+    if (err.code === 'no-class') fail('No class has that code. Check it with your teacher.', form.code);
+    else if (err.code === 'no-password') fail('This class isn’t ready yet. Tell your teacher it needs a student password.');
+    else if (err.code === 'auth/email-already-in-use') fail('That email has already joined. Sign in instead, or tell your teacher if it wasn’t you.', form.email);
+    else fail(accountProblem(err) ?? 'Couldn’t join just now. Check your internet and try again.');
+  } finally { registering = false; }
 }
 document.addEventListener('click', async (e) => {
   if (!e.target.closest('[data-out]')) return;
@@ -298,13 +332,17 @@ function show() {
 }
 addEventListener('hashchange', show);
 app.innerHTML = '<p class="starting">Loading…</p>';
-watchUser(async (user) => {
+watchUser((user) => {
+  if (registering || (!user && app.querySelector('.login input'))) return;       // don't redraw a form someone is filling in
+  enter(user);
+});
+async function enter(user) {
   leave(); leave = () => {};
   me = null;
   if (!user) { loginPage(); return; }
   try {
     const profile = await getProfile(user.uid);
-    if (!profile) { loginPage(true); return; }
+    if (!profile) { loginPage({ notSetUp: true }); return; }
     [myClasses] = await Promise.all([profile.role === 'student' ? getMyClasses(user.uid) : [], loadFor(user.uid)]);
     me = profile;
   } catch (err) {
@@ -314,4 +352,4 @@ watchUser(async (user) => {
   }
   allowPasting(isTeacher());
   show();
-});
+}
