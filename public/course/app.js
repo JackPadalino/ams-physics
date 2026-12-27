@@ -2,17 +2,18 @@
 //   #/                     every unit
 //   #/sound                a unit and its lessons
 //   #/sound/what-is-sound  a lesson: words on the left, the scene on the right
-//   #/teacher              the teacher's class list, then one student's answers
+//   #/teacher              the teacher's classes, then one class, then one student's answers
 // Everyone signs in first. For teachers, every step is open and pasting works.
 import { units } from './content/sound.js';
 import { record, save as saveWork, started, isDone, startOver, loadFor, flush, watchStatus } from './progress.js';
-import { watchUser, signIn, leaveAccount, getProfile } from './firebase.js';
-import { classPage, studentPage } from './teacher.js';
+import { watchUser, signIn, leaveAccount, getProfile, getMyClasses, joinClass, CODE_LENGTH } from './firebase.js';
+import { classesPage, classPage, studentPage, classLabel } from './teacher.js';
 import { mountTube } from './tube.js';
 import { questionHTML, isAnswered, listen, tally, esc } from './questions.js';
 import { allowPasting } from './clipboard.js';
 
 const app = document.getElementById('app');
+let myClasses = [];         // the classes a student has joined
 let me = null;              // who is signed in: { uid, displayName, role }
 const isTeacher = () => me?.role === 'teacher';
 const lessonId = (u, l) => `${u.id}/${l.id}`;
@@ -21,7 +22,7 @@ let leave = () => {};       // tidies up the page we're leaving
 function topbar(crumbs) {
   return `<header class="topbar"><a class="brand" href="#/"><span class="logo">~</span> AMS Physics</a>
     <nav class="crumbs" aria-label="Breadcrumb">${crumbs.map((c, i) => `<span${i === crumbs.length - 1 ? ' class="here"' : ''}>${c.to ? `<a href="${c.to}">${c.t}</a>` : c.t}</span>`).join('')}</nav>
-    <div class="who"><span class="status" role="status"></span>${isTeacher() ? '<a href="#/teacher">My class</a>' : ''}<span class="name">${esc(me.displayName)}</span><button data-out>Sign out</button></div></header>`;
+    <div class="who"><span class="status" role="status"></span>${isTeacher() ? '<a href="#/teacher">My classes</a>' : ''}<span class="name">${esc(me.displayName)}</span><button data-out>Sign out</button></div></header>`;
 }
 const bar = (n, max, label) => `<div class="progress" role="progressbar" aria-label="${label}" aria-valuemin="0" aria-valuemax="${max}" aria-valuenow="${n}"><i style="width:${max ? n / max * 100 : 0}%"></i></div>`;
 
@@ -31,6 +32,7 @@ function homePage() {
   app.innerHTML = topbar([]) + `<main class="page">
     <h1 class="big">Physics you can see</h1>
     <p class="lead">Try something, watch what happens, and work out why.</p>
+    ${isTeacher() ? '' : joinHTML()}
     <section class="cards">${units.map((u) => {
       const done = u.lessons.filter((l) => isDone(lessonId(u, l))).length;
       return `<a class="card c-orange" href="#/${u.id}"><span class="icon">${u.icon}</span>
@@ -39,6 +41,34 @@ function homePage() {
         <span class="btn primary">Open</span></a>`;
     }).join('')}</section>
     ${exploreCard()}</main>`;
+  const form = app.querySelector('#join');
+  if (form) form.onsubmit = join;
+}
+// a student's classes, and the box for a join code
+function joinHTML(problem = '', typed = '') {
+  const form = `<form id="join"><label>Class code <input name="code" value="${esc(typed)}" autocomplete="off" autocapitalize="characters" spellcheck="false" required></label>
+    <button class="btn ${myClasses.length ? '' : 'primary'}">Join</button><p class="note hint" role="alert" ${problem ? '' : 'hidden'}>${problem}</p></form>`;
+  return myClasses.length ? `<section class="join in"><p>${myClasses.length > 1 ? 'Your classes' : 'Your class'}: <b>${myClasses.map((c) => esc(classLabel(c))).join(', ')}</b></p>
+      <details ${problem ? 'open' : ''}><summary>Join another class</summary>${form}</details></section>`
+    : `<section class="join"><h2>Join your class</h2><p>Type the ${CODE_LENGTH}-character code your teacher gave you.</p>${form}</section>`;
+}
+async function join(e) {
+  e.preventDefault();
+  const form = e.target, typed = form.code.value, code = typed.toUpperCase().replace(/[^A-Z0-9]/g, ''), go = form.querySelector('button');
+  const again = (problem) => {
+    if (!form.isConnected) return;
+    app.querySelector('.join').outerHTML = joinHTML(problem, problem ? typed : '');
+    app.querySelector('#join').onsubmit = join;
+    if (problem) app.querySelector('#join input').focus();
+  };
+  if (code.length !== CODE_LENGTH) return again(`Codes have ${CODE_LENGTH} letters and numbers. Check yours and try again.`);
+  if (myClasses.some((c) => c.code === code)) return again('You’re already in that class.');
+  go.disabled = true; go.textContent = 'Joining…';
+  try {
+    if (!await joinClass(me.uid, code)) return again('No class has that code. Check it with your teacher.');
+    myClasses = await getMyClasses(me.uid);
+    again('');
+  } catch (err) { console.warn(err); again('Couldn’t join just now. Check your internet and try again.'); }
 }
 const exploreCard = () => `<a class="card plain" href="explore.html"><span class="icon">🔭</span>
   <span class="grow"><b class="title">Free explore</b><span class="desc">The full sound wave simulator, with the clapper, the speaker and the Doppler street. Nothing is checked here.</span></span>
@@ -247,13 +277,14 @@ document.addEventListener('click', async (e) => {
 const STATUS = { saving: 'Saving…', saved: 'Saved', offline: 'Not saved yet. Check your internet.' };
 watchStatus((s) => { const el = app.querySelector('.status'); if (el) el.textContent = STATUS[s]; });
 
-async function teacherPage(who, unit, lesson) {
-  const id = unit && lesson && `${unit}/${lesson}`, one = who && who !== 'class';
-  document.title = 'My class · AMS Physics';
+//   #/teacher   #/teacher/class/{id or all}/{unit}/{lesson}   #/teacher/student/{uid}/{unit}/{lesson}/{class it was opened from}
+async function teacherPage(what, which, unit, lesson, from) {
+  const id = unit && lesson && `${unit}/${lesson}`;
+  document.title = 'My classes · AMS Physics';
   app.innerHTML = topbar([]) + '<main class="page wide"><p class="lead">Loading…</p></main>';
   const box = app.querySelector('main');
-  try { await (one ? studentPage(box, units, who, id) : classPage(box, units, id)); }
-  catch (err) { console.warn(err); box.innerHTML = '<p class="lead">Couldn’t load your class. Check your internet, then refresh the page.</p>'; }
+  try { await (what === 'student' ? studentPage(box, units, which, id, from) : what === 'class' ? classPage(box, units, me.uid, which, id) : classesPage(box, me.uid)); }
+  catch (err) { console.warn(err); box.innerHTML = '<p class="lead">Couldn’t load this page. Check your internet, then refresh the page.</p>'; }
 }
 
 function show() {
@@ -274,7 +305,7 @@ watchUser(async (user) => {
   try {
     const profile = await getProfile(user.uid);
     if (!profile) { loginPage(true); return; }
-    await loadFor(user.uid);
+    [myClasses] = await Promise.all([profile.role === 'student' ? getMyClasses(user.uid) : [], loadFor(user.uid)]);
     me = profile;
   } catch (err) {
     console.warn(err);

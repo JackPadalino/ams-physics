@@ -7,7 +7,7 @@ service cloud.firestore {
   match /databases/{database}/documents {
 
     function me() {
-      return get(/databases/$(database)/documents/physicsUsers/$(request.auth.uid)).data;
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
     }
     function isSelf(uid) {
       return request.auth != null && request.auth.uid == uid;
@@ -18,9 +18,56 @@ service cloud.firestore {
 
     // Accounts: { email, displayName, role: "teacher" | "student" }.
     // Made by scripts/create-accounts.mjs, never from the app.
-    match /physicsUsers/{uid} {
+    match /users/{uid} {
       allow read: if isSelf(uid) || isTeacher();
       allow write: if false;
+    }
+
+    // A teacher's class: { name, period, code, teacherId, createdAt }. Its members can read it too.
+    match /classes/{classId} {
+      function named(d) {
+        return d.name is string && d.name.size() > 0 && d.name.size() <= 60
+            && d.period is string && d.period.size() > 0 && d.period.size() <= 20;
+      }
+      allow read: if isTeacher();
+      allow get: if request.auth != null
+                 && exists(/databases/$(database)/documents/classMembers/$(classId + '_' + request.auth.uid));
+      // A class and its join code are always made together, so a class can't have a code that isn't really its own.
+      allow create: if isTeacher() && named(request.resource.data)
+                    && request.resource.data.keys().hasOnly(['name', 'period', 'code', 'teacherId', 'createdAt'])
+                    && request.resource.data.teacherId == request.auth.uid
+                    && request.resource.data.createdAt == request.time
+                    && getAfter(/databases/$(database)/documents/joinCodes/$(request.resource.data.code)).data.classId == classId;
+      allow update: if isTeacher() && resource.data.teacherId == request.auth.uid && named(request.resource.data)
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'period']);
+      allow delete: if isTeacher() && resource.data.teacherId == request.auth.uid;
+    }
+
+    // Which class a join code opens: { classId }. The code is the document's id, so two classes can never share one:
+    // making a code that's already used counts as an update, which isn't allowed.
+    // Codes can be looked up one at a time but never listed.
+    match /joinCodes/{code} {
+      allow get: if request.auth != null && me().role in ['student', 'teacher'];
+      allow create: if isTeacher() && code.matches('^[A-Z2-9]{6}$')
+                    && request.resource.data.keys().hasOnly(['classId'])
+                    && getAfter(/databases/$(database)/documents/classes/$(request.resource.data.classId)).data.code == code
+                    && getAfter(/databases/$(database)/documents/classes/$(request.resource.data.classId)).data.teacherId == request.auth.uid;
+      allow delete: if isTeacher()
+                    && get(/databases/$(database)/documents/classes/$(resource.data.classId)).data.teacherId == request.auth.uid;
+    }
+
+    // Who is in which class: { classId, uid, code, joinedAt }, saved as classId_uid.
+    // Students add themselves, and only with that class's real code. The teacher can take them out.
+    match /classMembers/{memberId} {
+      allow read: if isTeacher() || (request.auth != null && resource.data.uid == request.auth.uid);
+      allow create: if request.auth != null && me().role == 'student'
+                    && request.resource.data.keys().hasOnly(['classId', 'uid', 'code', 'joinedAt'])
+                    && request.resource.data.uid == request.auth.uid
+                    && memberId == request.resource.data.classId + '_' + request.auth.uid
+                    && request.resource.data.joinedAt == request.time
+                    && get(/databases/$(database)/documents/classes/$(request.resource.data.classId)).data.code == request.resource.data.code;
+      allow delete: if isTeacher()
+                    && get(/databases/$(database)/documents/classes/$(resource.data.classId)).data.teacherId == request.auth.uid;
     }
 
     // One person's work on one lesson. Only they can write it. The teacher can read it, or reset it by deleting it.
