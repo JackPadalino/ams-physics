@@ -1,0 +1,1928 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sound Waves in 3D: The Clap</title>
+<style>
+  :root {
+    --panel: rgba(14, 22, 38, 0.82);
+    --line: rgba(255, 255, 255, 0.10);
+    --text: #e8eef8;
+    --muted: #9fb0c8;
+    --accent: #ffb547;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1220; color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  #app { position: fixed; inset: 0; }
+  #app canvas { display: block; }
+
+  #panel {
+    position: fixed; top: 16px; left: 16px; width: 300px; overflow: hidden; transform-origin: top left;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px 12px;
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    box-shadow: 0 10px 40px rgba(0,0,0,0.35);
+  }
+
+  .head { display: flex; align-items: center; justify-content: space-between; margin: 0 0 10px; cursor: grab; touch-action: none; user-select: none; }
+  #panel.dragging .head { cursor: grabbing; }
+  h1 { font-size: 18px; margin: 0; letter-spacing: 0.2px; }
+  #collapseBtn {
+    width: 28px; height: 28px; border: none; border-radius: 7px; background: #1a2436; color: var(--muted);
+    font-size: 14px; cursor: pointer; display: grid; place-items: center; transition: transform 0.2s;
+  }
+  #collapseBtn:hover { color: var(--text); background: #26334c; }
+  #panel.collapsed #collapseBtn { transform: rotate(180deg); }
+  #panel.collapsed #panelBody { display: none; }
+  #clapBtn {
+    width: 100%; padding: 10px 0; font-size: 17px; font-weight: 700; letter-spacing: 0.3px;
+    color: #1b1203; background: linear-gradient(180deg, #ffc86b, #ff9f2e); border: none; border-radius: 10px;
+    cursor: pointer; box-shadow: 0 4px 0 #b8661a, 0 8px 20px rgba(255,159,46,0.25);
+    transition: transform 0.06s, box-shadow 0.06s;
+  }
+  .btnRow { display: grid; grid-template-columns: 1fr 92px; gap: 8px; }
+  #pauseBtn {
+    padding: 10px 0; font-size: 15px; font-weight: 700; color: var(--text); background: #2b3850;
+    border: none; border-radius: 10px; cursor: pointer; box-shadow: 0 4px 0 #1a2436;
+  }
+  #pauseBtn.on { background: var(--accent); color: #1b1203; box-shadow: 0 4px 0 #b8661a; }
+  #pauseBtn:active { transform: translateY(3px); box-shadow: 0 1px 0 #1a2436; }
+  .listeners { display: grid; grid-template-columns: 1fr 1fr; column-gap: 14px; }
+  .listeners .toggle { font-size: 13px; }
+  .listeners .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 7px; vertical-align: -1px; }
+  #clapBtn:active { transform: translateY(3px); box-shadow: 0 1px 0 #b8661a, 0 4px 12px rgba(255,159,46,0.25); }
+
+  .section { margin-top: 10px; padding-top: 9px; border-top: 1px solid var(--line); }
+  .trio { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 10px; }
+  .trio .toggle { flex-direction: column; gap: 5px; padding: 0; font-size: 13px; }
+  .section-title { font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); margin-bottom: 6px; }
+
+  .toggle { display: flex; align-items: center; justify-content: space-between; padding: 4px 0; font-size: 14px; cursor: pointer; user-select: none; }
+  .toggle input { display: none; }
+  .toggle .sw { position: relative; width: 38px; height: 22px; border-radius: 11px; background: #2b3850; transition: background 0.15s; flex: none; }
+  .toggle .sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #cfd8e6; transition: transform 0.15s; }
+  .toggle input:checked + .sw { background: var(--accent); }
+  .toggle input:checked + .sw::after { transform: translateX(16px); background: #fff; }
+  .toggle.big { font-weight: 600; font-size: 15px; }
+  .pickRow { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--muted); padding: 2px 0 4px; }
+  .pickRow[hidden] { display: none; }
+  .pickRow button { background: #26344d; color: #dbe4f2; border: none; border-radius: 6px; padding: 4px 9px; font-size: 12px; cursor: pointer; }
+  .pickRow button:disabled { opacity: 0.4; cursor: default; }
+
+  .seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; background: #1a2436; padding: 3px; border-radius: 9px; }
+  .seg button { background: transparent; color: var(--muted); border: none; padding: 7px 2px; font-size: 12px; border-radius: 7px; cursor: pointer; }
+  .seg button.on { background: #33466a; color: #fff; }
+  .seg.disabled { opacity: 0.4; pointer-events: none; }
+  .seg.src { margin-bottom: 10px; }
+  .seg.two { grid-template-columns: 1fr 1fr; }
+  .seg button:disabled { opacity: 0.35; cursor: default; }
+  .note { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+  .toggle.off { opacity: 0.35; pointer-events: none; }
+  #clapBtn.playing { background: linear-gradient(180deg, #8fd0ff, #3d9cf0); box-shadow: 0 4px 0 #1f5f9e, 0 8px 20px rgba(61,156,240,0.25); }
+
+  .slider { display: block; font-size: 13px; margin-top: 5px; }
+  .slider.off { opacity: 0.4; pointer-events: none; }
+  .slider .lbl { display: flex; justify-content: space-between; color: var(--text); }
+  .slider .lbl span:last-child { color: var(--muted); font-variant-numeric: tabular-nums; }
+  input[type=range] { width: 100%; accent-color: var(--accent); margin: 3px 0 0; }
+
+  .legend { font-size: 12.5px; line-height: 1.5; color: var(--muted); }
+  .legend div { display: flex; gap: 8px; align-items: center; margin: 3px 0; }
+  .legend i { flex: none; width: 30px; height: 16px; border-radius: 3px; margin-top: 1px; background-color: #0b1220; border: 1px solid var(--line); }
+  .legend i.dense { background-image: radial-gradient(#c9d8f0 0.9px, transparent 1.3px); background-size: 3px 3px; }
+  .legend i.sparse { background-image: radial-gradient(#c9d8f0 0.9px, transparent 1.3px); background-size: 8px 8px; }
+  .legend b { color: var(--text); font-weight: 600; }
+
+  #hint { position: fixed; right: 16px; bottom: 18px; font-size: 12px; color: var(--muted); }
+
+  #backLink { display: inline-block; margin-bottom: 8px; font-size: 12.5px; color: var(--accent); text-decoration: none; }
+  #backLink:hover { text-decoration: underline; }
+  /* inside a lesson: just the scene. The lesson page has its own controls. */
+  .embed #panel, .embed #hint { display: none; }
+  .bandTag { position: fixed; transform: translate(-50%, -50%); pointer-events: none; padding: 5px 12px; border-radius: 99px; border: 2px solid #17132b;
+    font-size: 15px; font-weight: 700; color: #17132b; box-shadow: 2px 2px 0 #17132b; }
+</style>
+</head>
+<body>
+<script>if (new URLSearchParams(location.search).has("embed")) document.documentElement.classList.add("embed");</script>
+<div id="app"></div>
+
+<div id="panel">
+
+  <a id="backLink" href="./">← Back to lessons</a>
+  <div class="head">
+    <h1>Sound from a clap</h1>
+    <button id="collapseBtn" title="Hide controls" aria-expanded="true">▲</button>
+  </div>
+  <div class="seg src" id="sourceSeg">
+    <button data-src="person" class="on">👏 Person</button>
+    <button data-src="speaker">🔊 Speaker</button>
+    <button data-src="doppler">🚒 Doppler</button>
+  </div>
+  <div class="btnRow">
+    <button id="clapBtn">👏 Clap</button>
+    <button id="pauseBtn">⏸ Pause</button>
+  </div>
+  <div class="trio">
+    <label class="toggle" id="repeatLbl">Loop <input type="checkbox" id="tRepeat"><span class="sw"></span></label>
+    <label class="toggle">Rotate <input type="checkbox" id="tRotate"><span class="sw"></span></label>
+    <label class="toggle">First person <input type="checkbox" id="tFirst"><span class="sw"></span></label>
+  </div>
+  <div class="section">
+    <div class="section-title">Particle view</div>
+    <div class="seg" id="modeSeg">
+      <button data-mode="vertical">Vertical</button>
+      <button data-mode="horizontal">Horizontal</button>
+      <button data-mode="volume" class="on">Full</button>
+    </div>
+  </div>
+  <div class="section">
+    <label class="toggle big">Air particles <input type="checkbox" id="tParticles"><span class="sw"></span></label>
+    <div class="pickRow" id="pickRow" hidden><span>Click a dot to follow it</span><button id="clearPicks" disabled>Clear</button></div>
+    <label class="toggle big">Wave bubble <input type="checkbox" id="tBubble"><span class="sw"></span></label>
+  </div>
+  <div id="panelBody">
+
+  <div class="section">
+    <label class="toggle" id="realLbl">Real speed of sound <input type="checkbox" id="tReal"><span class="sw"></span></label>
+    <label class="slider" id="speedRow"><div class="lbl"><span>Wave speed</span><span id="speedVal"></span></div>
+      <input type="range" id="speed" min="0" max="1" step="0.05" value="0.6"></label>
+    <label class="slider" id="freqRow"><div class="lbl"><span>Frequency</span><span id="freqVal"></span></div>
+      <input type="range" id="freq" min="0" max="1" step="0.001"></label>
+    <label class="slider" id="truckRow" hidden><div class="lbl"><span id="truckLbl">Truck speed</span><span id="truckVal"></span></div>
+      <input type="range" id="truckSpd" min="0.05" max="0.75" step="0.01" value="0.5">
+      <div class="note" id="truckNote"></div></label>
+    <label class="slider"><div class="lbl"><span>Amplitude</span><span id="loudVal"></span></div>
+      <input type="range" id="loud" min="0.2" max="1" step="0.01" value="1"></label>
+  </div>
+
+  <div class="section" id="dopSection" hidden>
+    <div class="section-title">Passing by</div>
+    <div class="seg two" id="vehicleSeg">
+      <button data-veh="truck" class="on">🚒 Fire truck</button>
+      <button data-veh="jet">✈️ Fighter jet</button>
+    </div>
+    <div class="section-title" style="margin-top:10px">Listen as</div>
+    <div class="seg two" id="listenSeg">
+      <button data-who="0" class="on">🔴 Red</button>
+      <button data-who="1">🔵 Blue</button>
+    </div>
+  </div>
+
+  <div class="section" id="listenerSection">
+    <div class="section-title">Listeners</div>
+    <div class="listeners" id="listenerToggles"></div>
+  </div>
+
+  <div class="section legend">
+    <div><i class="dots dense"></i><span><b>Compression</b>: squeezed together</span></div>
+    <div><i class="dots sparse"></i><span><b>Rarefaction</b>: spread apart</span></div>
+  </div>
+  </div>
+</div>
+
+<div id="hint">Drag to rotate · Scroll to zoom</div>
+
+<script type="importmap">
+{ "imports": {
+  "three": "./vendor/three.module.js",
+  "three/addons/controls/OrbitControls.js": "./vendor/OrbitControls.js"
+} }
+</script>
+
+<script type="module" src="course/clipboard.js"></script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { addCampus } from './building.js';
+
+// ---------------------------------------------------------------------------
+// Wave model
+// 1 scene unit = 1 metre. Sound is slowed down massively so it can be seen.
+// ---------------------------------------------------------------------------
+const WAVE = {
+  c: 2.0,          // on-screen wave speed (m per sim-second) at playback 1×
+  lambda: 1.6,     // distance from one compression band to the next
+  compW: 0.95,     // stretch of air (at rest) that gets squeezed into each band
+  cycles: 1,       // one clap = one compression followed by one rarefaction
+  strain: 1.25,    // how hard the air is squeezed (capped in the shader so particles never cross)
+  maxR: 15,        // where the wave has faded out
+};
+WAVE.len = WAVE.lambda * WAVE.cycles;
+const MAX_CLAPS = 8;
+const MAX_TONES = 4;   // stretches of speaker tone in the air at once
+const SRC = new THREE.Vector3(0, 1.24, 0.42); // where the hands meet
+// DJ set: one giant speaker behind the booth; its woofer's centre (above the DJ's head) is where the sound starts.
+// It stands far enough back that the cone, floating out at the peak of each push, never reaches the DJ.
+const SPK_SCALE = 1.6;    // 1.6 times the size of the old single speaker: about 4.7 m tall
+const SPK = [new THREE.Vector3(0, 2.2, -1.9)];
+const TONE_SHARE = 1;     // share of the push from each speaker (1 = full strength with a single speaker)
+// Doppler: a fire truck drives along the street in front of the school with its siren on. The siren is a moving
+// source: each wave spreads out from wherever the truck was when that wave left it, so the waves bunch up in
+// front of the truck (shorter wavelength, higher pitch) and spread out behind it (longer, lower).
+const DOP = {
+  C: 8,            // on-screen speed of sound in this scene (m per sim-second at playback 1×)
+  lam: 3,          // wavelength the siren makes when it stands still
+  y: 1.5,          // height of the siren (on the truck's grille); the flat slice is cut here
+  z: 3.2,          // middle of the truck's lane (the road runs across the open ground in front of the school)
+  x0: -24, x1: 24, // the siren is on from here ... to here
+  sidewalkZ: -0.6, // the two people stand about where the clapper does, so the school is behind them
+  people: [{ name: 'Red', color: 0xe04848, x: -5 }, { name: 'Blue', color: 0x4a86e8, x: 5 }],
+  center: new THREE.Vector3(0, 1.0, 1.5),
+  fadeA: 30, fade0: 26, fade1: 34,   // how the waves weaken with distance (same idea as falloff())
+};
+DOP.f = DOP.C / DOP.lam;   // cycles per sim-second
+// Inside a lesson (explore.html?embed=1) the page is driven through window.sim, at the end of this file.
+const EMBED = document.documentElement.classList.contains('embed');
+let tellLesson = () => {};   // (event name, details): lets the lesson page know what the student just did
+let source = 'person';     // 'person' (clap), 'speaker' (DJ) or 'doppler' (fire truck)
+
+// ---------------------------------------------------------------------------
+// Renderer / scene / camera
+// ---------------------------------------------------------------------------
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.getElementById('app').appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0b1220);
+scene.fog = new THREE.Fog(0x0b1220, 60, 120);
+
+const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.05, 200);
+camera.position.set(0, 1.6, 9.5);
+const controls = new OrbitControls(camera, renderer.domElement);
+// The camera always orbits the figure (which is also the point of the Full 3D wedge),
+// so the figure stays in the middle of the view. Panning is off so it can't drift away.
+const FIGURE_CENTER = new THREE.Vector3(0, 1.0, 0);
+controls.target.copy(FIGURE_CENTER);
+controls.enablePan = false;
+controls.enableDamping = true;
+controls.maxPolarAngle = Math.PI * 0.495;
+controls.minDistance = 1.5;
+controls.maxDistance = 22.1;
+
+scene.add(new THREE.HemisphereLight(0xbcd4ff, 0x1a1f2b, 1.1));
+const sun = new THREE.DirectionalLight(0xffffff, 2.0);
+sun.position.set(4, 8, 6);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -11, right: 11, top: 11, bottom: -11, near: 1, far: 30 });
+sun.shadow.bias = -0.0005;
+scene.add(sun);
+
+const ground = new THREE.Mesh(
+  new THREE.CircleGeometry(150, 96),
+  new THREE.MeshStandardMaterial({ color: 0x131b2b, roughness: 0.95 })
+);
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+scene.add(ground);
+const grid = new THREE.GridHelper(30, 30, 0x2f4466, 0x1d2a42);
+grid.position.y = 0.002;
+grid.material.transparent = true;
+grid.material.opacity = 0.6;
+scene.add(grid);
+addCampus(scene, renderer, ground, grid);   // school building behind the figure (test)
+
+// ---------------------------------------------------------------------------
+// Human figure: an artist's wooden mannequin (all one colour, smooth segments, ball joints).
+// Arms are driven by two-bone IK.
+// ---------------------------------------------------------------------------
+const figure = new THREE.Group();
+scene.add(figure);
+// a little self-glow (emissive) in each figure's own colour makes them brighter without lighting up the floor
+const FIGURE_GLOW = 0.35;
+const matBody = new THREE.MeshStandardMaterial({ color: 0xf2b632, emissive: 0xf2b632, emissiveIntensity: FIGURE_GLOW, roughness: 0.45, metalness: 0.05 });
+
+const UP = new THREE.Vector3(0, 1, 0);
+const _v = new THREE.Vector3();
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+function add(geo) {
+  const mesh = new THREE.Mesh(geo, matBody);
+  mesh.castShadow = true; mesh.receiveShadow = true;
+  figure.add(mesh);
+  return mesh;
+}
+function placeLimb(mesh, a, b) {
+  _v.subVectors(b, a);
+  mesh.position.copy(a).addScaledVector(_v, 0.5);
+  mesh.quaternion.setFromUnitVectors(UP, _v.normalize());
+}
+// smooth tapered segment along Y, rounded shut at both ends (r1 at the bottom, r2 at the top)
+function segGeo(len, r1, r2) {
+  const pts = [];
+  for (let i = 0; i <= 24; i++) {
+    const t = i / 24;
+    pts.push(new THREE.Vector2(Math.max((r1 + (r2 - r1) * t) * Math.pow(Math.sin(Math.PI * t), 0.42), 1e-4), -len / 2 + t * len));
+  }
+  return new THREE.LatheGeometry(pts, 28);
+}
+const ball = (r, x, y, z) => add(new THREE.SphereGeometry(r, 24, 16)).position.set(x, y, z);
+const ellipsoid = (rx, ry, rz, x, y, z) => {
+  const m = add(new THREE.SphereGeometry(1, 32, 24));
+  m.scale.set(rx, ry, rz); m.position.set(x, y, z);
+  return m;
+};
+// a segment between two joints, leaving a small gap at each end so the ball joints show
+function seg(a, b, rA, rB, gap = 0.03) {
+  const m = add(segGeo(a.distanceTo(b) - 2 * gap, rA, rB));
+  placeLimb(m, a, b);
+  return m;
+}
+
+// head, neck, chest, waist, pelvis
+const head = ellipsoid(0.088, 0.118, 0.098, 0, 1.70, 0.005);   // egg-shaped head, no face
+seg(V(0, 1.47, 0), V(0, 1.61, 0), 0.038, 0.032, 0.0);          // neck
+const chest = add(segGeo(0.36, 0.115, 0.165));
+chest.position.set(0, 1.31, 0); chest.scale.set(1, 1, 0.62);
+ball(0.068, 0, 1.12, 0);                                       // waist joint
+ellipsoid(0.15, 0.095, 0.1, 0, 0.99, 0);                       // pelvis
+
+// legs
+for (const s of [-1, 1]) {
+  const hip = V(0.09 * s, 0.92, 0), knee = V(0.1 * s, 0.5, 0.025), ankle = V(0.1 * s, 0.1, 0);
+  ball(0.062, hip.x, hip.y, hip.z);
+  seg(hip, knee, 0.078, 0.052);
+  ball(0.048, knee.x, knee.y, knee.z);
+  seg(knee, ankle, 0.056, 0.036);
+  ball(0.036, ankle.x, ankle.y, ankle.z);
+  ellipsoid(0.048, 0.035, 0.115, ankle.x, 0.042, 0.06);       // foot
+  ball(0.058, 0.2 * s, 1.42, 0);                               // shoulder joint
+}
+
+// arms (moved every frame by applyPose)
+const UPPER = 0.3, FORE = 0.27, ARM_GAP = 0.028;
+const upperGeo = segGeo(UPPER - 2 * ARM_GAP, 0.05, 0.04);
+const foreGeo = segGeo(FORE - 2 * ARM_GAP, 0.042, 0.03);
+const handGeo = new THREE.SphereGeometry(1, 24, 16);   // mitten hand, wrist at the origin
+handGeo.scale(0.018, 0.08, 0.045);
+handGeo.translate(0, 0.085, 0);
+const arms = {};
+for (const s of [-1, 1]) {
+  arms[s] = {
+    S: V(0.2 * s, 1.42, 0),
+    upper: add(upperGeo),
+    elbow: add(new THREE.SphereGeometry(0.04, 20, 14)),
+    fore: add(foreGeo),
+    wrist: add(new THREE.SphereGeometry(0.028, 16, 12)),
+    hand: add(handGeo),
+  };
+}
+
+// poses: wrist position (x = distance from the midline) and finger direction
+const POSES = {
+  rest:    { p: [0.25, 0.86, 0.04],  f: [0, -1, 0.12] },
+  ready:   { p: [0.27, 1.20, 0.36],  f: [0, 0.55, 1] },
+  contact: { p: [0.018, 1.19, 0.36], f: [0, 0.55, 1] },
+  bounce:  { p: [0.13, 1.20, 0.36],  f: [0, 0.55, 1] },
+};
+const clonePose = (q) => ({ p: [...q.p], f: [...q.f] });
+const lerpPose = (a, b, k) => ({ p: a.p.map((v, i) => v + (b.p[i] - v) * k), f: a.f.map((v, i) => v + (b.f[i] - v) * k) });
+let pose = clonePose(POSES.rest);
+
+const _H = new THREE.Vector3(), _E = new THREE.Vector3(), _pole = new THREE.Vector3(), _dir = new THREE.Vector3(), _n = new THREE.Vector3();
+const _fx = new THREE.Vector3(), _fy = new THREE.Vector3(), _fz = new THREE.Vector3(), _m = new THREE.Matrix4();
+function solveIK(S, H, a, b, pole, out) {
+  _dir.subVectors(H, S);
+  let L = _dir.length();
+  _dir.divideScalar(L);
+  L = THREE.MathUtils.clamp(L, Math.abs(a - b) + 1e-3, a + b - 1e-3);
+  const x = (a * a - b * b + L * L) / (2 * L);
+  const h = Math.sqrt(Math.max(a * a - x * x, 0));
+  _n.subVectors(pole, S).addScaledVector(_dir, -_n.subVectors(pole, S).dot(_dir)).normalize();
+  out.copy(S).addScaledVector(_dir, x).addScaledVector(_n, h);
+}
+function applyPose() {
+  for (const s of [-1, 1]) {
+    const arm = arms[s];
+    _H.set(pose.p[0] * s, pose.p[1], pose.p[2]);
+    _pole.set(arm.S.x + 0.5 * s, arm.S.y - 0.4, arm.S.z - 0.25);
+    solveIK(arm.S, _H, UPPER, FORE, _pole, _E);
+    placeLimb(arm.upper, arm.S, _E);   // segments taper toward the hand
+    placeLimb(arm.fore, _E, _H);
+    arm.elbow.position.copy(_E);
+    arm.wrist.position.copy(_H);
+    // hand: fingers along f, palm facing the midline
+    _fy.set(pose.f[0] * s, pose.f[1], pose.f[2]).normalize();
+    _fx.set(s, 0, 0).addScaledVector(_fy, -_fy.x * s).normalize();
+    _fz.crossVectors(_fx, _fy);
+    _m.makeBasis(_fx, _fy, _fz);
+    arm.hand.quaternion.setFromRotationMatrix(_m);
+    arm.hand.position.copy(_H);
+  }
+}
+applyPose();
+
+// Listeners: copies of the mannequin (arms at rest) standing at different distances, facing the clapper
+// spread around the clapper roughly every 60°, at mixed distances (angle 0° = toward the starting camera)
+const LISTENERS = [
+  { name: 'Purple', color: 0x9b5fd6, x:  -2.39, z:   6.14 },   // 6.6 m away, 339°
+  { name: 'Green',  color: 0x3fbf5a, x:   5.52, z:   8.93 },   // 10.5 m away (edge of the Full 3D air), 32°
+  { name: 'Teal',   color: 0x2fb8b0, x:   5.98, z:  -0.52 },   // 6 m away, 95°
+  { name: 'Blue',   color: 0x4a86e8, x:   4.50, z:  -7.79 },   // 9 m away, 150°
+  { name: 'Red',    color: 0xe04848, x:  -2.50, z:  -4.33 },   // 5 m away, 210°
+  { name: 'Pink',   color: 0xe86aa8, x: -10.49, z:  -0.37 },   // 10.5 m away (edge of the Full 3D air), 268°
+];
+// where they stand in the DJ scene: spread over the dance floor in front of the booth and speakers
+const DJ_SPOTS = { Red: [-1.7, 3.4], Purple: [3.2, 4.6], Teal: [-4.4, 5.8], Blue: [2.0, 7.2], Pink: [5.8, 8.6], Green: [-3.6, 8.4] };
+LISTENERS.sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z));   // closest first in the panel
+for (const L of LISTENERS) {
+  const mat = new THREE.MeshStandardMaterial({ color: L.color, emissive: L.color, emissiveIntensity: FIGURE_GLOW, roughness: 0.45, metalness: 0.05 });
+  const copy = figure.clone(true);
+  copy.traverse((o) => { if (o.isMesh) o.material = mat; });
+  copy.position.set(L.x, 0, L.z);
+  copy.rotation.y = Math.atan2(-L.x, -L.z);   // turn to face the clapper
+  copy.visible = false;
+  scene.add(copy);
+  L.obj = copy;
+  // on/off switch in the panel
+  const lbl = document.createElement('label');
+  lbl.className = 'toggle';
+  const hex = '#' + L.color.toString(16).padStart(6, '0');
+  lbl.innerHTML = `<span><i class="dot" style="background:${hex}"></i>${L.name}</span><input type="checkbox"><span class="sw"></span>`;   // listeners start hidden
+  L.box = lbl.querySelector('input');
+  L.box.addEventListener('change', (e) => { copy.visible = e.target.checked; });
+  document.getElementById('listenerToggles').appendChild(lbl);
+}
+
+// ---------------------------------------------------------------------------
+// DJ set: replaces the clapper when the source is "Speaker". A green DJ stands at a booth in front of a
+// giant speaker. Its main cone is taller than a person and moves in and out with the wave.
+// ---------------------------------------------------------------------------
+const djSet = new THREE.Group();
+djSet.visible = false;
+scene.add(djSet);
+const speakerCones = [];   // { cone, z0, S }: one per speaker
+const DJ_Z = -0.95;        // where the DJ stands (behind the booth)
+const DJ_EYE = new THREE.Vector3(0, 1.70, DJ_Z + 0.1);
+let djHead = null;
+{
+  const M = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.7, metalness: 0.05, ...o });
+  const cabMat = M(0x2b3446, { roughness: 0.55 }), baffleMat = M(0x37425a), metal = M(0xaab4c4, { roughness: 0.3, metalness: 0.85 });
+  const rubber = M(0x14171d, { roughness: 0.9 }), coneMat = M(0x555d6c, { roughness: 0.65, side: THREE.DoubleSide });
+  const capMat = M(0x2a2f38, { roughness: 0.4 }), black = M(0x07090c, { roughness: 1 });
+  const accent = M(0xf2b632, { emissive: 0xf2b632, emissiveIntensity: 0.45, roughness: 0.4 });
+  const glow = M(0x3ad8ff, { emissive: 0x3ad8ff, emissiveIntensity: 1.2, roughness: 0.4 });
+  const put = (parent, geo, mat, x, y, z) => {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true;
+    parent.add(m);
+    return m;
+  };
+
+  // --- a giant speaker, built at the old size and scaled up by S; its woofer's centre lands on src ---
+  function makeSpeaker(src, S) {
+    const g = new THREE.Group();
+    g.position.set(src.x, 0, src.z);
+    g.scale.setScalar(S);
+    djSet.add(g);
+    const wy = src.y / S;                                  // woofer height before scaling
+    const W = 2.1, H = 2.9, D = 1.4, FRONT = 0;
+    const part = (geo, mat, x, y, z) => put(g, geo, mat, x, y, z);
+    // solid at the back; the front part has a round opening with a dark cavity, so the cone is always in view
+    const WOOF_R = 0.86, HOLE_R = WOOF_R + 0.055, FD = 0.55, BACK_D = D - FD;
+    part(new THREE.BoxGeometry(W, H, BACK_D), cabMat, 0, H / 2 + 0.04, FRONT - FD - BACK_D / 2 - 0.01);
+    const face = new THREE.Shape();
+    face.moveTo(-W / 2, 0.04); face.lineTo(W / 2, 0.04); face.lineTo(W / 2, H + 0.04); face.lineTo(-W / 2, H + 0.04); face.closePath();
+    const hole = new THREE.Path();
+    hole.absarc(0, wy, HOLE_R, 0, Math.PI * 2, true);
+    face.holes.push(hole);
+    part(new THREE.ExtrudeGeometry(face, { depth: FD, bevelEnabled: false, curveSegments: 72 }), [baffleMat, cabMat], 0, 0, FRONT - 0.01 - FD);
+    const cavity = part(new THREE.CylinderGeometry(HOLE_R - 0.002, HOLE_R - 0.002, FD, 72, 1, true), M(0x07090c, { roughness: 1, side: THREE.BackSide }), 0, wy, FRONT - 0.01 - FD / 2);
+    cavity.rotation.x = Math.PI / 2;
+    cavity.castShadow = false;
+    part(new THREE.CircleGeometry(HOLE_R, 72), black, 0, wy, FRONT - 0.01 - FD + 0.002);
+    for (const x of [-W / 2 + 0.15, W / 2 - 0.15]) for (const z of [FRONT - 0.15, FRONT - D + 0.15])
+      part(new THREE.CylinderGeometry(0.08, 0.09, 0.04, 16), rubber, x, 0.02, z);               // feet
+    // woofer: metal rim, rubber surround, paper cone and dust cap; cone, surround and cap move together
+    const R = WOOF_R, k = R / 0.31;
+    part(new THREE.TorusGeometry(R + 0.025 * k, 0.018 * k, 12, 72), metal, 0, wy, FRONT - 0.005);
+    const cone = new THREE.Group();
+    cone.position.set(0, wy, FRONT - 0.01);
+    g.add(cone);
+    const sur = new THREE.Mesh(new THREE.TorusGeometry(R - 0.005 * k, 0.02 * k, 10, 72), rubber);
+    sur.scale.z = 0.6;
+    const pts = [];
+    for (let i = 0; i <= 12; i++) { const t = i / 12; pts.push(new THREE.Vector2(R * 0.28 + (R * 0.72 - 0.01 * k) * t, -0.13 * k * (1 - t) ** 1.4)); }
+    const paper = new THREE.Mesh(new THREE.LatheGeometry(pts, 72), coneMat);
+    paper.rotation.x = Math.PI / 2;                     // cone opens toward the front (+z)
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(R * 0.3, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2), capMat);
+    cap.rotation.x = Math.PI / 2;
+    cap.scale.set(1, 0.45, 1);
+    cap.position.z = -0.125 * k;
+    for (const m of [sur, paper, cap]) { m.castShadow = true; cone.add(m); }
+    speakerCones.push({ cone, z0: cone.position.z, S });
+    // tweeter, bass port, stripe
+    part(new THREE.TorusGeometry(0.19, 0.035, 12, 48), metal, 0, 2.55, FRONT - 0.005);
+    const dome = part(new THREE.SphereGeometry(0.15, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2), capMat, 0, 2.55, FRONT - 0.06);
+    dome.rotation.x = Math.PI / 2;
+    part(new THREE.BoxGeometry(1.3, 0.1, 0.02), black, 0, 0.2, FRONT - 0.005);
+    part(new THREE.BoxGeometry(W - 0.06, 0.05, 0.01), accent, 0, 0.08, FRONT - 0.005);
+  }
+  makeSpeaker(SPK[0], SPK_SCALE);
+
+  // --- the DJ booth: a table with two turntables, a mixer and a laptop ---
+  const BW = 2.6, BH = 1.0, BD = 0.8, BZ = -0.3;
+  const boothMat = M(0x1c2230, { roughness: 0.6 }), topMat = M(0x2a3142, { roughness: 0.4, metalness: 0.2 });
+  put(djSet, new THREE.BoxGeometry(BW, BH - 0.05, BD), boothMat, 0, (BH - 0.05) / 2, BZ);
+  put(djSet, new THREE.BoxGeometry(BW + 0.1, 0.05, BD + 0.08), topMat, 0, BH - 0.025, BZ);
+  for (const y of [0.32, 0.62]) put(djSet, new THREE.BoxGeometry(BW - 0.2, 0.03, 0.01), glow, 0, y, BZ + BD / 2 + 0.006);   // light strips
+  const deckMat = M(0x3a4254, { roughness: 0.5, metalness: 0.3 }), vinyl = M(0x0b0d11, { roughness: 0.35 });
+  for (const x of [-0.78, 0.78]) {
+    put(djSet, new THREE.BoxGeometry(0.56, 0.08, 0.46), deckMat, x, BH + 0.04, BZ - 0.02);
+    put(djSet, new THREE.CylinderGeometry(0.19, 0.19, 0.015, 48), vinyl, x - 0.03, BH + 0.088, BZ - 0.02);
+    put(djSet, new THREE.CylinderGeometry(0.055, 0.055, 0.018, 24), M(0xe04848, { roughness: 0.5 }), x - 0.03, BH + 0.09, BZ - 0.02);   // record label
+    const arm = put(djSet, new THREE.BoxGeometry(0.015, 0.015, 0.26), metal, x + 0.2, BH + 0.1, BZ - 0.06);
+    arm.rotation.y = 0.35;
+  }
+  put(djSet, new THREE.BoxGeometry(0.36, 0.07, 0.4), deckMat, 0, BH + 0.035, BZ - 0.02);   // mixer
+  for (let i = 0; i < 3; i++) for (const x of [-0.08, 0.08])
+    put(djSet, new THREE.CylinderGeometry(0.018, 0.018, 0.03, 12), glow, x, BH + 0.085, BZ - 0.14 + i * 0.1);
+  const laptop = new THREE.Group();
+  laptop.position.set(0, BH + 0.08, BZ + 0.22);
+  djSet.add(laptop);
+  put(laptop, new THREE.BoxGeometry(0.34, 0.015, 0.24), metal, 0, 0, 0);
+  const screen = put(laptop, new THREE.BoxGeometry(0.34, 0.22, 0.012), metal, 0, 0.1, 0.12);
+  screen.rotation.x = 0.3;
+
+  // --- the DJ: a green mannequin with hands on the decks ---
+  const DJ_POSE = { p: [0.42, 1.17, 0.4], f: [0, -0.5, 1] };
+  pose = clonePose(DJ_POSE); applyPose();
+  const dj = figure.clone(true);
+  pose = clonePose(POSES.rest); applyPose();
+  const djMat = new THREE.MeshStandardMaterial({ color: 0x4ee07a, emissive: 0x4ee07a, emissiveIntensity: FIGURE_GLOW, roughness: 0.45, metalness: 0.05 });
+  dj.traverse((o) => { if (o.isMesh) o.material = djMat; });
+  dj.position.set(0, 0, DJ_Z);
+  djSet.add(dj);
+  djHead = dj.children[figure.children.indexOf(head)];
+}
+
+// ---------------------------------------------------------------------------
+// Doppler scene: a street in front of the school, two people on the sidewalk and a fire truck.
+// The truck is built facing +x (the way it drives); its siren sits on the front grille.
+// ---------------------------------------------------------------------------
+const dopSet = new THREE.Group();
+dopSet.visible = false;
+scene.add(dopSet);
+const dopPeople = [];        // { obj, head, eye }
+const TRUCK_NOSE = 4.85;     // siren is this far in front of the truck's middle
+const truck = new THREE.Group();
+const truckWheels = [], truckLights = [];
+{
+  const M = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.6, metalness: 0.05, ...o });
+  const put = (parent, geo, mat, x, y, z) => {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true;
+    parent.add(m);
+    return m;
+  };
+  const boxAt = (parent, mat, x0, x1, y0, y1, z0, z1) => put(parent, new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0), mat, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+
+  // --- road markings and the far sidewalk ---
+  const white = M(0xe8e8e2, { roughness: 0.8 }), yellow = M(0xf2c230, { roughness: 0.8 });
+  const line = (mat, z, w) => { const m = boxAt(dopSet, mat, -60, 60, 0.004, 0.012, z - w / 2, z + w / 2); m.castShadow = false; };
+  const pave = M(0x9d9b94, { roughness: 0.9 });
+  boxAt(dopSet, pave, -60, 60, 0, 0.13, -3.4, 1.05).castShadow = false;      // the people's sidewalk
+  line(white, 1.25, 0.15);                         // edge of the near lane
+  line(yellow, 4.95, 0.12); line(yellow, 5.2, 0.12);   // double yellow centre line
+  line(white, 8.9, 0.15);                          // edge of the far lane
+  boxAt(dopSet, pave, -60, 60, 0, 0.13, 9.1, 12.1).castShadow = false;        // far sidewalk
+
+  // --- fire truck ---
+  const red = M(0xc81e1e, { roughness: 0.35, metalness: 0.2 }), darkRed = M(0x8e1414, { roughness: 0.5 });
+  const chrome = M(0xdfe3e8, { roughness: 0.2, metalness: 0.9 }), grey = M(0x3a3f47, { roughness: 0.7 });
+  const glass = M(0x1c2a3c, { roughness: 0.1, metalness: 0.4 }), tyre = M(0x111317, { roughness: 0.9 });
+  const doorMat = M(0xb9bfc8, { roughness: 0.35, metalness: 0.6 }), stripe = M(0xf4f1e6, { roughness: 0.5 });
+  const L = 4.5, W = 1.25;
+  boxAt(truck, grey, -L + 0.1, L - 0.1, 0.5, 0.85, -W + 0.15, W - 0.15);          // chassis
+  boxAt(truck, red, 2.2, L, 0.85, 3.0, -W, W);                                     // cab
+  boxAt(truck, red, -L, 2.1, 0.85, 2.75, -W, W);                                   // body
+  boxAt(truck, glass, L - 0.02, L + 0.01, 1.95, 2.8, -W + 0.12, W - 0.12);         // windscreen
+  for (const z of [-W - 0.01, W - 0.01]) {
+    boxAt(truck, glass, 2.6, 4.2, 1.95, 2.75, z, z + 0.02);                       // side windows
+    boxAt(truck, stripe, -L, L, 1.42, 1.58, z - 0.005, z + 0.025);                // white stripe
+    for (const x of [-3.9, -2.3, -0.7, 0.9]) boxAt(truck, doorMat, x, x + 1.4, 1.75, 2.6, z - 0.01, z + 0.03);   // roll-up lockers
+  }
+  boxAt(truck, darkRed, L - 0.02, L + 0.02, 0.9, 1.85, -W + 0.2, W - 0.2);         // grille
+  boxAt(truck, chrome, L, L + 0.25, 0.5, 0.85, -W, W);                             // bumper
+  const horn = put(truck, new THREE.CylinderGeometry(0.16, 0.12, 0.3, 24), chrome, TRUCK_NOSE - 0.15, DOP.y, 0);   // the siren
+  horn.rotation.z = Math.PI / 2;
+  for (const z of [-0.85, 0.85]) {
+    const hl = boxAt(truck, M(0xfff6d8, { emissive: 0xfff6d8, emissiveIntensity: 1.2 }), L, L + 0.03, 1.05, 1.3, z - 0.18, z + 0.18);
+    hl.castShadow = false;
+  }
+  // ladder on the roof
+  for (const z of [-0.5, 0.5]) boxAt(truck, chrome, -L - 0.4, 2.4, 2.95, 3.05, z - 0.04, z + 0.04);
+  const rungs = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.025, 0.025, 1.0, 8), chrome, 17);
+  for (let i = 0; i < 17; i++) rungs.setMatrixAt(i, new THREE.Matrix4().makeRotationX(Math.PI / 2).setPosition(-L - 0.3 + i * 0.42, 3.0, 0));
+  rungs.castShadow = true;
+  truck.add(rungs);
+  for (const x of [-L + 0.3, 1.9]) boxAt(truck, grey, x - 0.08, x + 0.08, 2.75, 2.95, -0.55, 0.55);   // ladder supports
+  // light bar on the cab roof: flashes red and white
+  boxAt(truck, grey, 3.35, 3.75, 3.0, 3.06, -0.95, 0.95);
+  for (let i = 0; i < 6; i++) {
+    const isRed = i % 2 === 0;
+    const m = M(isRed ? 0xff2a2a : 0xffffff, { emissive: isRed ? 0xff2020 : 0xffffff, emissiveIntensity: 0.2 });
+    const z = -0.8 + i * 0.32;
+    boxAt(truck, m, 3.38, 3.72, 3.06, 3.24, z - 0.14, z + 0.14);
+    truckLights.push({ m, phase: i % 2 });
+  }
+  // wheels
+  const R = 0.55;
+  for (const x of [3.3, -1.9, -3.1]) for (const z of [-W + 0.15, W - 0.15]) {
+    const wheel = new THREE.Group();
+    wheel.position.set(x, R, z);
+    truck.add(wheel);
+    const t = put(wheel, new THREE.CylinderGeometry(R, R, 0.38, 28), tyre, 0, 0, 0);
+    t.rotation.x = Math.PI / 2;
+    const hub = put(wheel, new THREE.CylinderGeometry(0.24, 0.24, 0.4, 12), chrome, 0, 0, 0);
+    hub.rotation.x = Math.PI / 2;
+    put(wheel, new THREE.BoxGeometry(0.75, 0.08, 0.41), grey, 0, 0, 0);   // shows the wheel turning
+    truckWheels.push(wheel);
+  }
+  truck.position.set(DOP.x0 - TRUCK_NOSE, 0, DOP.z);
+  truck.visible = false;
+  dopSet.add(truck);
+
+  // --- two people on the sidewalk, facing the street ---
+  for (const P of DOP.people) {
+    const mat = new THREE.MeshStandardMaterial({ color: P.color, emissive: P.color, emissiveIntensity: FIGURE_GLOW, roughness: 0.45, metalness: 0.05 });
+    const copy = figure.clone(true);
+    copy.traverse((o) => { if (o.isMesh) o.material = mat; });
+    copy.position.set(P.x, 0.13, DOP.sidewalkZ);   // standing on the kerb-high sidewalk
+    dopSet.add(copy);
+    dopPeople.push({ obj: copy, head: copy.children[figure.children.indexOf(head)], eye: new THREE.Vector3(P.x, 1.83, DOP.sidewalkZ + 0.1), ear: new THREE.Vector3(P.x, 1.75, DOP.sidewalkZ) });
+  }
+}
+
+// --- fighter jet: a generic grey delta-wing jet, built facing +x. Its sound comes from the engine at the tail. ---
+const jet = new THREE.Group();
+const jetFlame = [];
+{
+  const M = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.45, metalness: 0.35, ...o });
+  const body = M(0xa9b3c0, { emissive: 0x3a414b, emissiveIntensity: 0.6 }), dark = M(0x3d434c), glassM = M(0x1a2a3e, { roughness: 0.05, metalness: 0.6 });
+  const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; jet.add(m); return m; };
+  // fuselage along x: a long body, a pointed nose and the engine nozzle at the back
+  const fus = add(new THREE.CylinderGeometry(0.75, 0.85, 10, 24), body, 0, 0, 0); fus.rotation.z = Math.PI / 2;
+  const nose = add(new THREE.ConeGeometry(0.75, 4, 24), body, 7, 0, 0); nose.rotation.z = -Math.PI / 2;
+  const noz = add(new THREE.CylinderGeometry(0.8, 0.65, 1.0, 24, 1, true), dark, -5.5, 0, 0); noz.rotation.z = Math.PI / 2;
+  const canopy = add(new THREE.SphereGeometry(1, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), glassM, 3.6, 0.55, 0); canopy.scale.set(2.0, 0.65, 0.55);
+  // delta wings and tailplanes (flat shapes in the x-z plane)
+  const flat = (pts, y, thick, mat) => {
+    const s = new THREE.Shape(pts.map(([x, z]) => new THREE.Vector2(x, z)));
+    const m = add(new THREE.ExtrudeGeometry(s, { depth: thick, bevelEnabled: false }), mat, 0, y + thick / 2, 0);
+    m.rotation.x = Math.PI / 2;                       // shape's y → world z
+    return m;
+  };
+  flat([[2.5, 0.6], [-3.2, 5.2], [-4.4, 5.2], [-3.8, 0.6]], -0.1, 0.12, body);       // right wing
+  flat([[2.5, -0.6], [-3.8, -0.6], [-4.4, -5.2], [-3.2, -5.2]], -0.1, 0.12, body);   // left wing
+  flat([[-3.6, 0.6], [-5.6, 2.6], [-6.2, 2.6], [-6.0, 0.6]], 0, 0.1, body);           // tailplanes
+  flat([[-3.6, -0.6], [-6.0, -0.6], [-6.2, -2.6], [-5.6, -2.6]], 0, 0.1, body);
+  for (const z of [-0.5, 0.5]) {                                                      // twin tail fins, leaning outward
+    const s = new THREE.Shape([new THREE.Vector2(-3.4, 0), new THREE.Vector2(-5.1, 1.6), new THREE.Vector2(-5.9, 1.6), new THREE.Vector2(-5.9, 0)]);
+    const fin = add(new THREE.ExtrudeGeometry(s, { depth: 0.1, bevelEnabled: false }), body, 0, 0.45, z - 0.05);
+    fin.rotation.x = z > 0 ? 0.35 : -0.35;          // tilting this way moves the top of each fin away from the middle
+  }
+  // afterburner glow: flickers while the engine runs
+  const flameMat = new THREE.MeshBasicMaterial({ color: 0xffa040, transparent: true, opacity: 0.85, depthWrite: false });
+  const flame = add(new THREE.ConeGeometry(0.6, 2.4, 20, 1, true), flameMat, -7.1, 0, 0);
+  flame.rotation.z = Math.PI / 2;
+  flame.castShadow = false;
+  jetFlame.push(flame);
+  jet.visible = false;
+  dopSet.add(jet);
+}
+// What can pass by. path: where its sound starts and stops (x), its height (y) and line (z) above the street;
+// nose: how far the sound source is in front of the vehicle's middle (the jet's engine is behind it).
+const VEHICLES = {
+  truck: { obj: truck, nose: TRUCK_NOSE, y: 1.5, z: 3.2, x0: -24, x1: 24, speed: 0.5, max: 0.75,
+           btn: '🚒 Send fire truck', label: 'Truck speed', note: 'A real fire truck goes about 5% of the speed of sound.' },
+  jet:   { obj: jet, nose: -6.2, y: 1.8, z: 6.6,   // eye level, over the far lane so its wingtips clear the sidewalk
+           x0: -30, x1: 30, speed: 0.7, max: 0.95,
+           btn: '✈️ Send fighter jet', label: 'Jet speed', note: 'Fighter jets often fly at 70–90% of the speed of sound. Faster than sound, the waves pile up into a sonic boom.' },
+};
+let vehicle = 'truck';
+const veh = () => VEHICLES[vehicle];
+Object.assign(DOP, { y: veh().y, z: veh().z, x0: veh().x0, x1: veh().x1 });
+
+// clap animation
+const ease = {
+  inOut: (k) => k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2,
+  in: (k) => k * k * k,
+  out: (k) => 1 - (1 - k) * (1 - k),
+  lin: (k) => k,
+};
+const SEQ = [
+  { to: 'ready',   d: 0.30, e: ease.inOut },
+  { to: 'contact', d: 0.10, e: ease.in, emit: true },
+  { to: 'bounce',  d: 0.10, e: ease.out },
+  { to: 'bounce',  d: 0.35, e: ease.lin },
+  { to: 'rest',    d: 0.55, e: ease.inOut },
+];
+let anim = null, queued = false;
+function startClap() {
+  if (anim && anim.i <= 1) { queued = true; return; }
+  const dist = Math.hypot(...pose.p.map((v, i) => v - POSES.ready.p[i]));
+  anim = { i: 0, t: 0, from: clonePose(pose), d0: SEQ[0].d * THREE.MathUtils.clamp(dist / 0.45, 0.35, 1) };
+}
+function updateAnim(dt) {
+  if (!anim) return;
+  anim.t += dt;
+  const seg = SEQ[anim.i];
+  const d = anim.i === 0 ? anim.d0 : seg.d;
+  const k = Math.min(anim.t / d, 1);
+  pose = lerpPose(anim.from, POSES[seg.to], seg.e(k));
+  if (k >= 1) {
+    if (seg.emit) emitClap();
+    anim.i++; anim.t = 0; anim.from = clonePose(pose);
+    if (queued && anim.i >= 2) { queued = false; anim = null; startClap(); }
+    else if (anim.i >= SEQ.length) anim = null;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Clap events
+// ---------------------------------------------------------------------------
+let simTime = 0;    // drives the figure's movements (real seconds × playback speed)
+let waveTime = 0;   // drives the sound waves (normally the same as simTime; far faster at real speed)
+const REAL_C = 343; // speed of sound in air at about 20 °C, m/s
+// Frequency: the wave is drawn at its true wavelength (speed of sound ÷ frequency); only time is slowed down.
+const FREQ_MIN = 110, FREQ_MAX = 330;
+let freq = 220;                                  // Hz
+const lamOf = (f) => REAL_C / f;                 // wavelength in metres
+const WFRAC = WAVE.compW / WAVE.lambda;          // share of each wavelength that is squeezed into the compression
+// Amplitude = how far the air moves back and forth. It is set by the Amplitude slider only, the same at every
+// frequency. The largest amplitude is limited by the shortest wave (highest frequency): any more and the air
+// there would be squeezed past itself. So low notes, with their long waves, are squeezed less tightly.
+const PEAK_K = WFRAC * 0.7265625;                  // furthest the air moves in one cycle, per metre of wavelength (at full squeeze)
+const AMP_MAX = 0.95 * PEAK_K * lamOf(FREQ_MAX);         // metres of back-and-forth movement at 100% amplitude
+const clapTimes = new Array(MAX_CLAPS).fill(-1);
+const clapLams = new Array(MAX_CLAPS).fill(WAVE.lambda);   // each clap keeps the wavelength it was made with
+let lastClap = -1;
+
+function emitClap() {
+  let slot = clapTimes.indexOf(-1);
+  if (slot < 0) slot = clapTimes.indexOf(Math.min(...clapTimes));
+  const lam = lamOf(freq);
+  const lead = WFRAC * lam / 2;                  // distance from pulse front to the middle of its first band
+  clapTimes[slot] = waveTime - lead / WAVE.c;
+  clapLams[slot] = lam;
+  lastClap = simTime;                           // moment of contact
+  tellLesson('clap');
+}
+function expireClaps() {
+  for (let i = 0; i < MAX_CLAPS; i++) if (clapTimes[i] >= 0 && waveTime - clapTimes[i] > (WAVE.maxR + clapLams[i]) / WAVE.c) clapTimes[i] = -1;
+  for (let i = 0; i < MAX_TONES; i++) if (toneStart[i] >= 0 && toneEnd[i] >= 0 && WAVE.c * (waveTime - toneEnd[i]) > WAVE.maxR) toneStart[i] = toneEnd[i] = -1;
+}
+
+// Speaker: a steady tone is a continuous train of waves. Each stretch of tone (from switching on, or from the
+// last change of frequency, until it stops) is one segment with its own wavelength. Segments always end after
+// a whole number of cycles, so the wave train ends cleanly.
+const toneStart = new Array(MAX_TONES).fill(-1), toneEnd = new Array(MAX_TONES).fill(-1), toneLam = new Array(MAX_TONES).fill(1);
+let toneOn = false;
+function activeTone() { for (let i = 0; i < MAX_TONES; i++) if (toneStart[i] >= 0 && toneEnd[i] < 0) return i; return -1; }
+function startToneSegment(t0) {
+  let slot = toneStart.indexOf(-1);
+  if (slot < 0) slot = toneStart.indexOf(Math.min(...toneStart));   // out of room: drop the oldest
+  toneStart[slot] = t0; toneEnd[slot] = -1; toneLam[slot] = lamOf(freq);
+}
+function endToneSegment() {             // finish the current cycle, then stop; returns the end time
+  const i = activeTone();
+  if (i < 0) return waveTime;
+  const period = toneLam[i] / WAVE.c, n = Math.ceil((waveTime - toneStart[i]) / period - 1e-6);
+  toneEnd[i] = toneStart[i] + Math.max(n, 1) * period;
+  return toneEnd[i];
+}
+
+// Doppler run: the truck drives from x0 to x1 at speed v with the siren on, then on out of sight.
+// Times are measured on the wave clock from the start of the run. The siren stops after a whole cycle.
+let dopRun = null;   // { t0, v (m per sim-second), end (siren-off time, or -1 while it is on) }
+const truckFrac = () => +$('truckSpd').value;                 // truck speed as a share of the speed of sound
+// Largest amplitude: the squeezed waves in front of the truck are the shortest, so they set the limit
+// (the same for every speed up to half the speed of sound, then smaller so the air never passes itself).
+const dopAmp = () => 0.95 * PEAK_K * DOP.lam * (1 - Math.max(dopRun ? dopRun.v / DOP.C : truckFrac(), 0.5));
+const dopFall = (r) => DOP.fadeA / (DOP.fadeA + r) * (1 - smoothstep(DOP.fade0, DOP.fade1, r));
+// When did the sound now arriving at (x, y, z) leave the siren? The sound travels at C from a source moving
+// at v along x, so |p - s(τ)| = C (T - τ): a quadratic in τ. The earlier root is the one that has had time to arrive.
+function dopTau(x, y, z) {
+  if (!dopRun) return null;
+  const T = waveTime - dopRun.t0, C = DOP.C, v = dopRun.v, C2 = C * C;
+  const Dx = x - DOP.x0, Dy = y - DOP.y, Dz = z - DOP.z;
+  const A = C2 - v * v, B = C2 * T - v * Dx, Q = C2 * T * T - (Dx * Dx + Dy * Dy + Dz * Dz);
+  const tau = (B - Math.sqrt(Math.max(B * B - A * Q, 0))) / A;
+  if (tau < 0 || (dopRun.end >= 0 && tau > dopRun.end)) return null;
+  const dx = Dx - v * tau, r = Math.max(Math.hypot(dx, Dy, Dz), 1e-4);
+  return { tau, dx, dy: Dy, dz: Dz, r };
+}
+
+// ---------------------------------------------------------------------------
+// Air particles (GPU-displaced along the radial direction)
+// ---------------------------------------------------------------------------
+const shared = {
+  uTime: { value: 0 },
+  uDrift: { value: 0 },                          // real-time clock for the air's random drift
+  uC: { value: WAVE.c },
+  uAmp: { value: 0 },
+  uMaxR: { value: WAVE.maxR },
+  uClaps: { value: clapTimes.slice() },
+  uClapLam: { value: clapLams.slice() },
+  uToneStart: { value: toneStart.slice() },
+  uToneEnd: { value: toneEnd.slice() },
+  uToneLam: { value: toneLam.slice() },
+  uSrc: { value: SRC },
+  uSpk: { value: SPK },
+  uPx: { value: 1 },
+  uBase: { value: new THREE.Color(0xc9d8f0) },
+  uNear: { value: 0 },                           // first person: fade out air right in front of the eyes
+  uWedge: { value: 1 },                          // Full 3D: fade out the air between the camera and the figure
+  uWedgeHalf: { value: THREE.MathUtils.degToRad(45) }, // fade wedge half-angle (90° wedge)
+  uApex: { value: new THREE.Vector3(0, 0, 0) },   // point of the wedge = centre of the figure (on the ground)
+  uCamDir: { value: new THREE.Vector3(0, 0, 1) }, // horizontal direction from the hands to the camera
+  uDopT: { value: -1 },                          // Doppler: wave-clock time since the truck set off (-1 = no truck)
+  uDopEnd: { value: -1 },                        // when the siren stopped (-1 = still on)
+  uDopV: { value: 0 },                           // vehicle speed
+  uDopS0: { value: new THREE.Vector3(DOP.x0, DOP.y, DOP.z) },
+};
+
+const particleVS = /* glsl */`
+  uniform float uTime, uDrift, uC, uAmp, uMaxR, uSize, uPx;
+  uniform float uClaps[${MAX_CLAPS}];
+  uniform float uClapLam[${MAX_CLAPS}];
+  uniform float uToneStart[${MAX_TONES}], uToneEnd[${MAX_TONES}], uToneLam[${MAX_TONES}];
+  uniform vec3 uSrc;
+  uniform vec3 uSpk[${SPK.length}];
+  uniform float uWedge, uWedgeHalf, uNear;
+  uniform vec3 uApex;
+  varying float vFade;
+  varying float vBright;
+  uniform vec3 uCamDir;
+  uniform float uDopT, uDopEnd, uDopV;
+  attribute float seed;
+  attribute float edge;     // 1 inside the view's boundary, fading to 0 beyond it
+  varying float vEdge;
+  const float PI = 3.14159265;
+
+  // Outward displacement through one wave cycle, per unit of squeeze.
+  // x = distance behind the cycle's leading edge (rest position).
+  // [0, W): the air is squeezed into a tight band; [W, λ): it is stretched out.
+  // Squeeze profile is 1 - cos^8 (flat-topped, so the whole band is packed tight), G is its integral.
+  // The displacement returns to 0 at the end of each cycle, so particles end where they started.
+  const float GPI = 0.7265625 * PI;   // G(PI) = (1 - 35/128) * PI
+  float G(float t) {
+    return t - (35.0 * t + 28.0 * sin(2.0 * t) + 7.0 * sin(4.0 * t) + 1.3333333 * sin(6.0 * t) + 0.125 * sin(8.0 * t)) / 128.0;
+  }
+  float cycleU(float x, float lam) {   // lam = wavelength
+    float W = ${WFRAC.toFixed(6)} * lam, W2 = lam - W;
+    if (x < W) return W / PI * G(PI * x / W);
+    return W / PI * (GPI - G(PI * (x - W) / W2));
+  }
+  float falloff(float r) { return 25.0 / (25.0 + r) * (1.0 - smoothstep(11.0, uMaxR, r)); }
+  float clapDisp(float r) {                      // claps: one cycle each, spreading from the hands
+    float u = 0.0;
+    for (int i = 0; i < ${MAX_CLAPS}; i++) {
+      float t0 = uClaps[i];
+      if (t0 < 0.0) continue;
+      float x = uC * (uTime - t0) - r;            // distance behind the wave front
+      if (x >= 0.0 && x < uClapLam[i]) u += cycleU(x, uClapLam[i]) / (${PEAK_K.toFixed(6)} * uClapLam[i]);
+    }
+    return u * uAmp * falloff(r);                 // uAmp = metres; never squeezes past itself (see AMP_MAX)
+  }
+  float toneDisp(float r) {                      // one speaker: a train of cycles from switch-on until it stops
+    float u = 0.0;
+    for (int i = 0; i < ${MAX_TONES}; i++) {
+      float t0 = uToneStart[i];
+      if (t0 < 0.0) continue;
+      float x = uC * (uTime - t0) - r;
+      if (x < 0.0) continue;
+      float te = uToneEnd[i];
+      if (te >= 0.0 && uC * (uTime - te) - r >= 0.0) continue;   // the end of the train has already gone past
+      u += cycleU(mod(x, uToneLam[i]), uToneLam[i]) / (${PEAK_K.toFixed(6)} * uToneLam[i]);
+    }
+    return u * ${TONE_SHARE.toFixed(3)} * uAmp * falloff(r);
+  }
+  // Doppler: the siren on the moving truck. tau = when the sound now at p left the siren (see dopTau() in JS).
+  // n = direction that sound has been travelling (from where the truck was then).
+  uniform vec3 uDopS0;   // where the sound source was when it switched on
+  float dopFall(float r) { return ${DOP.fadeA.toFixed(1)} / (${DOP.fadeA.toFixed(1)} + r) * (1.0 - smoothstep(${DOP.fade0.toFixed(1)}, ${DOP.fade1.toFixed(1)}, r)); }
+  float dopU(vec3 p, out vec3 n) {
+    n = vec3(0.0);
+    if (uDopT < 0.0) return 0.0;
+    const float C = ${DOP.C.toFixed(3)};
+    vec3 D = p - uDopS0;
+    float A = C * C - uDopV * uDopV, B = C * C * uDopT - uDopV * D.x, Q = C * C * uDopT * uDopT - dot(D, D);
+    float tau = (B - sqrt(max(B * B - A * Q, 0.0))) / A;
+    if (tau < 0.0 || (uDopEnd >= 0.0 && tau > uDopEnd)) return 0.0;
+    vec3 d = D - vec3(uDopV * tau, 0.0, 0.0);
+    float r = max(length(d), 1e-4);
+    n = d / r;
+    // the cycle's shape is the same at every wavelength (as a share of it), so only the phase matters
+    return cycleU(fract(${DOP.f.toFixed(6)} * tau), 1.0) / ${PEAK_K.toFixed(6)} * uAmp * dopFall(r);
+  }
+  void main() {
+    vec3 p = position;
+    vEdge = edge;
+    vec3 d = p - uSrc;
+    // Full 3D: air straight between the camera and the figure is invisible, fading back in
+    // gradually toward the edges of a wedge (angle measured around the figure, horizontally)
+    vFade = 1.0;
+    if (uWedge > 0.5) {
+      vec3 fromApex = vec3(p.x - uApex.x, 0.0, p.z - uApex.z);
+      float ang = acos(clamp(dot(normalize(fromApex + 1e-5), uCamDir), -1.0, 1.0));
+      // 100% at the wedge edge (45°), then 5% less for every 5° closer to the centre line: 95% at 40°, 90% at 35° ... 55% at 0°
+      if (ang < uWedgeHalf) vFade = 1.0 - 0.05 * ceil((uWedgeHalf - ang) / radians(5.0));
+    }
+    float r = max(length(d), 1e-4);
+    float u = clapDisp(r);
+    vec3 off = d / r * u;
+    // Full 3D only: compressed air glows up to 50% brighter, so the wave boundary stands out
+    bool glow = uWedge > 0.5;
+    float squeeze = glow ? (u - clapDisp(r + 0.03)) / 0.03 : 0.0;   // > 0 where particles are pushed closer together
+    for (int k = 0; k < ${SPK.length}; k++) {    // every speaker's wave adds up
+      vec3 ds = p - uSpk[k];
+      float rs = max(length(ds), 1e-4), us = toneDisp(rs);
+      off += ds / rs * us;
+      if (glow) squeeze += (us - toneDisp(rs + 0.03)) / 0.03;
+    }
+    if (uDopT >= 0.0) {
+      vec3 n, n2;
+      float ud = dopU(p, n);
+      off += n * ud;
+      if (glow && ud != 0.0) squeeze += (ud - dopU(p + n * 0.03, n2)) / 0.03;
+    }
+    vBright = glow ? 1.0 + 0.5 * clamp(squeeze / 0.5, 0.0, 1.0) : 1.0;
+    p += off;
+    p += 0.012 * vec3(sin(uDrift * 7.3 + seed * 61.0), sin(uDrift * 6.1 + seed * 23.0), sin(uDrift * 8.9 + seed * 97.0)); // random air motion (always real time)
+    vec4 mv = modelViewMatrix * vec4(p, 1.0);
+    gl_PointSize = min(uSize * uPx * (10.0 / -mv.z), uSize * uPx * 1.1);  // never bigger than slice dots
+    vFade *= mix(1.0, smoothstep(0.25, 1.0, -mv.z), uNear);   // first person: no dots right in your face
+    gl_Position = projectionMatrix * mv;
+  }
+`;
+const particleFS = /* glsl */`
+  uniform float uAlpha;
+  uniform vec3 uBase;
+  varying float vFade;
+  varying float vBright;
+  varying float vEdge;
+  void main() {
+    vec2 c = gl_PointCoord - 0.5;
+    float d = length(c);
+    if (d > 0.5) discard;
+    gl_FragColor = vec4(min(uBase * vBright, vec3(1.0)), min(uAlpha * vBright, 1.0) * vFade * vEdge * smoothstep(0.5, 0.25, d));
+  }
+`;
+const airMat = new THREE.ShaderMaterial({
+  uniforms: { ...shared, uSize: { value: 3.2 }, uAlpha: { value: 0.9 } },
+  vertexShader: particleVS, fragmentShader: particleFS,
+  transparent: true, depthWrite: false, blending: THREE.NormalBlending,
+});
+
+const MODES = {
+  vertical:   { size: 3.2, alpha: 0.9 },
+  horizontal: { size: 3.2, alpha: 0.9 },
+  volume:     { size: 3.2, alpha: 0.9 },
+};
+
+// Built at MAX_DENSITY × the normal particle count, in random order; only AIR_DENSITY of
+// them are drawn, so the air is thinned out evenly. (Fixed at 50% — there is no slider.)
+const MAX_DENSITY = 2;
+const AIR_DENSITY = 0.5;
+// Air fills the whole view. Inside each view's original boundary particles are fully opaque;
+// beyond it they fade out gradually over FADE_W metres.
+const FADE_W = 7;
+const BOUNDS = {
+  vertical:   { halfW: 13, top: 22 },   // slab
+  horizontal: { R: 13 },                // disc at hand height
+  volume:     { R: 11, top: 22 },       // cylinder as tall as it is wide
+};
+const smooth01 = (t) => { t = Math.min(Math.max(t, 0), 1); return t * t * (3 - 2 * t); };
+function edgeFade(mode, x, y, z) {
+  const b = BOUNDS[mode];
+  let out;   // distance past the boundary (0 inside)
+  if (mode === 'vertical') out = Math.hypot(Math.max(Math.abs(x) - b.halfW, 0), Math.max(y - b.top, 0));
+  else if (mode === 'horizontal') out = Math.max(Math.hypot(x, z) - b.R, 0);
+  else out = Math.hypot(Math.max(Math.hypot(x, z) - b.R, 0), Math.max(y - b.top, 0));
+  return 1 - smooth01(out / FADE_W);
+}
+// Doppler scene: the air fills the street and both sidewalks (never inside the building)
+const DOPB = { halfW: 22, zBack: -6, zFront: 12, top: 8 };
+function dopEdge(mode, x, y, z) {
+  const ox = Math.max(Math.abs(x) - DOPB.halfW, 0), oz = Math.max(z - DOPB.zFront, DOPB.zBack - z, 0), oy = mode === 'horizontal' ? 0 : Math.max(y - DOPB.top, 0);
+  return 1 - smooth01(Math.hypot(ox, oy, oz) / FADE_W);
+}
+function buildAir(mode) {
+  const pos = [];
+  const rnd = Math.random;
+  const k2 = 1 / Math.sqrt(MAX_DENSITY), k3 = 1 / Math.cbrt(MAX_DENSITY);  // spacing scale for 2D / 3D
+  const b = BOUNDS[mode];
+  const dop = source === 'doppler';
+  const X = DOPB.halfW + FADE_W, Z0 = Math.max(DOPB.zBack - FADE_W, -27.7), Z1 = DOPB.zFront + FADE_W, H = DOPB.top + FADE_W;
+  if (dop && mode === 'vertical') {          // upright slice along the street, through the siren
+    const sp = 0.07 * k2;
+    for (let x = -X; x < X; x += sp) for (let y = 0; y < H; y += sp) pos.push(x + rnd() * sp, y + rnd() * sp, DOP.z + (rnd() - 0.5) * 0.08);
+  } else if (dop && mode === 'horizontal') { // flat slice at siren height
+    const sp = 0.075 * k2;
+    for (let x = -X; x < X; x += sp) for (let z = Z0; z < Z1; z += sp) pos.push(x + rnd() * sp, DOP.y + (rnd() - 0.5) * 0.06, Math.max(z + rnd() * sp, Z0));
+  } else if (dop) {                          // the whole street's air
+    const sp = 0.26 * k3;
+    for (let x = -X; x < X; x += sp) for (let z = Z0; z < Z1; z += sp) for (let y = 0; y < H; y += sp) {
+      const px = x + rnd() * sp, py = y + rnd() * sp, pz = Math.max(z + rnd() * sp, Z0);
+      if (dopEdge(mode, px, py, pz) > 0.004) pos.push(px, py, pz);
+    }
+  } else if (mode === 'vertical') {          // thin slab through the figure, facing the default camera
+    const sp = 0.07 * k2, W = b.halfW + FADE_W, H = b.top + FADE_W;
+    for (let x = -W; x < W; x += sp) for (let y = 0; y < H; y += sp)
+      pos.push(x + rnd() * sp, y + rnd() * sp, (rnd() - 0.5) * 0.08);
+  } else if (mode === 'horizontal') { // flat disc at hand height
+    const sp = 0.075 * k2, R = b.R + FADE_W;
+    for (let x = -R; x < R; x += sp) for (let z = -R; z < R; z += sp) {
+      const px = x + rnd() * sp, pz = z + rnd() * sp;
+      if (px * px + pz * pz < R * R) pos.push(px, SRC.y + (rnd() - 0.5) * 0.06, pz);
+    }
+  } else {                            // whole volume of air
+    const sp = 0.26 * k3, R = b.R + FADE_W, H = b.top + FADE_W;
+    for (let x = -R; x < R; x += sp) for (let z = -R; z < R; z += sp) for (let y = 0; y < H; y += sp) {
+      const px = x + rnd() * sp, py = y + rnd() * sp, pz = z + rnd() * sp;
+      if (px * px + pz * pz < R * R && edgeFade(mode, px, py, pz) > 0.004) pos.push(px, py, pz);
+    }
+  }
+  for (let i = pos.length / 3 - 1; i > 0; i--) {   // shuffle points
+    const j = Math.floor(rnd() * (i + 1));
+    for (let c = 0; c < 3; c++) { const t = pos[3 * i + c]; pos[3 * i + c] = pos[3 * j + c]; pos[3 * j + c] = t; }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  const seeds = new Float32Array(pos.length / 3);
+  for (let i = 0; i < seeds.length; i++) seeds[i] = Math.random();
+  g.setAttribute('seed', new THREE.BufferAttribute(seeds, 1));
+  const edge = new Float32Array(pos.length / 3);
+  const fadeAt = dop ? dopEdge : edgeFade;
+  for (let i = 0; i < edge.length; i++) edge[i] = fadeAt(mode, pos[3 * i], pos[3 * i + 1], pos[3 * i + 2]);
+  g.setAttribute('edge', new THREE.BufferAttribute(edge, 1));
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 100);
+  return g;
+}
+function applyDensity() {
+  const total = air.geometry.attributes.position.count;
+  air.geometry.setDrawRange(0, Math.round(total * AIR_DENSITY));
+}
+
+const air = new THREE.Points(buildAir(EMBED ? 'horizontal' : 'volume'), airMat);   // starts in Full 3D (lessons start with a slice, which loads faster)
+scene.add(air);
+applyDensity();
+
+// ---------------------------------------------------------------------------
+// Wave bubble: an alternative to the particles. Each clap's compression band is drawn
+// as a see-through blue sphere that grows from the hands and fades as the wave dies away.
+// ---------------------------------------------------------------------------
+const bubbleMat = new THREE.ShaderMaterial({
+  uniforms: { uOpacity: { value: 0 }, uColor: { value: new THREE.Color(0x4aa8ff) }, uRim: { value: new THREE.Color(0xbfe3ff) } },
+  vertexShader: /* glsl */`
+    varying vec3 vN; varying vec3 vV; varying float vY;
+    void main() {
+      vec4 wp = modelMatrix * vec4(position, 1.0);
+      vY = wp.y;
+      vec4 mv = viewMatrix * wp;
+      vN = normalize(normalMatrix * normal);
+      vV = -mv.xyz;
+      gl_Position = projectionMatrix * mv;
+    }`,
+  fragmentShader: /* glsl */`
+    uniform float uOpacity; uniform vec3 uColor, uRim;
+    varying vec3 vN; varying vec3 vV; varying float vY;
+    void main() {
+      if (vY < 0.0) discard;                                   // stop at the floor
+      float edge = 1.0 - abs(dot(normalize(vN), normalize(vV)));  // 0 facing you, 1 at the outline
+      float a = uOpacity * (0.18 + 0.82 * pow(edge, 2.5));
+      gl_FragColor = vec4(mix(uColor, uRim, pow(edge, 3.0)), a);
+    }`,
+  transparent: true, depthWrite: false, side: THREE.DoubleSide,
+});
+const bubbles = new THREE.Group();
+bubbles.visible = false;
+scene.add(bubbles);
+const bubbleGeo = new THREE.SphereGeometry(1, 72, 48);
+// In the slice views the bubble is cut by the same plane as the particles, so it shows as a circle:
+// a faint disc with a bright rim where the wave front is.
+const ringMat = new THREE.ShaderMaterial({
+  uniforms: { uOpacity: { value: 0 }, uR: { value: 1 }, uColor: { value: new THREE.Color(0x4aa8ff) }, uRim: { value: new THREE.Color(0xbfe3ff) } },
+  vertexShader: /* glsl */`
+    varying vec2 vUv; varying float vY;
+    void main() {
+      vUv = uv;
+      vec4 wp = modelMatrix * vec4(position, 1.0);
+      vY = wp.y;
+      gl_Position = projectionMatrix * viewMatrix * wp;
+    }`,
+  fragmentShader: /* glsl */`
+    uniform float uOpacity, uR; uniform vec3 uColor, uRim;
+    varying vec2 vUv; varying float vY;
+    void main() {
+      if (vY < 0.0) discard;                          // stop at the floor
+      float d = length(vUv * 2.0 - 1.0) * uR;         // metres from the centre
+      if (d > uR) discard;
+      float rim = smoothstep(uR - 0.35, uR - 0.04, d) * (1.0 - smoothstep(uR - 0.04, uR, d) * 0.6);
+      gl_FragColor = vec4(mix(uColor, uRim, rim), uOpacity * (0.14 + 0.86 * rim));
+    }`,
+  transparent: true, depthWrite: false, side: THREE.DoubleSide,
+});
+const ringGeo = new THREE.PlaneGeometry(2, 2);
+const bubbleMeshes = [], ringMeshes = [];
+const MAX_BUBBLES = 96;   // one per compression in the air (each speaker's tone sends out many)
+for (let i = 0; i < MAX_BUBBLES; i++) {
+  const m = new THREE.Mesh(bubbleGeo, bubbleMat.clone());
+  m.position.copy(SRC);
+  m.visible = false;
+  m.renderOrder = 2;
+  bubbles.add(m);
+  bubbleMeshes.push(m);
+  const ring = new THREE.Mesh(ringGeo, ringMat.clone());
+  ring.visible = false;
+  ring.renderOrder = 2;
+  bubbles.add(ring);
+  ringMeshes.push(ring);
+}
+const smoothstep = (a, b, x) => { const t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); };
+// radius of the middle of every compression band in the air right now
+function compressionRadii() {
+  const c = WAVE.c, t = waveTime, out = [];
+  if (source === 'doppler') {              // each compression left the siren at its own spot: newest first
+    if (!dopRun) return out;
+    const T = t - dopRun.t0, last = dopRun.end >= 0 ? Math.min(dopRun.end, T) : T;
+    for (let k = Math.floor(DOP.f * last - WFRAC / 2); k >= 0 && out.length < MAX_BUBBLES; k--) {
+      const tau = (k + WFRAC / 2) / DOP.f, r = DOP.C * (T - tau);   // middle of the band
+      if (r > DOP.fade1) break;
+      out.push({ c: new THREE.Vector3(DOP.x0 + dopRun.v * tau, DOP.y, DOP.z), r });
+    }
+    return out;
+  }
+  for (let i = 0; i < MAX_CLAPS; i++) {
+    if (clapTimes[i] < 0) continue;
+    out.push({ c: SRC, r: c * (t - clapTimes[i]) - WFRAC * clapLams[i] / 2 });   // (back-dated start: at the hands at the moment of contact)
+  }
+  for (let i = 0; i < MAX_TONES; i++) {
+    if (toneStart[i] < 0) continue;
+    const lam = toneLam[i], front = c * (t - toneStart[i]), half = WFRAC * lam / 2;
+    const kMax = toneEnd[i] >= 0 ? Math.round(c * (toneEnd[i] - toneStart[i]) / lam) - 1 : Infinity;   // last cycle sent out
+    for (let k = Math.max(0, Math.ceil((front - half - WAVE.maxR) / lam)); k <= kMax; k++) {
+      const r = front - half - k * lam;
+      if (r <= 0.02) break;
+      for (const S of SPK) out.push({ c: S, r });
+    }
+  }
+  return out;
+}
+function updateBubbles() {
+  if (!bubbles.visible) return;
+  const vol = +ui.loud.value, radii = compressionRadii();
+  for (let i = 0; i < MAX_BUBBLES; i++) {
+    const m = bubbleMeshes[i], ring = ringMeshes[i], r = i < radii.length ? radii[i].r : -1, C = i < radii.length ? radii[i].c : SRC;
+    m.visible = ring.visible = false;
+    if (r <= 0.02) continue;
+    const fade = (source === 'doppler' ? dopFall(r) : 25 / (25 + r) * (1 - smoothstep(11, WAVE.maxR, r))) * smoothstep(0.02, 0.3, r);
+    if (fade <= 0.003) continue;
+    const op = fade * (0.45 + 0.55 * vol);
+    if (mode === 'volume') {                 // Full 3D: the whole bubble
+      m.visible = true;
+      m.position.copy(C);
+      m.scale.setScalar(r);
+      m.material.uniforms.uOpacity.value = op;
+    } else {                                 // slices: where the bubble crosses the slice plane
+      let rr = r;
+      const sz = source === 'doppler' ? DOP.z : 0, sy = source === 'doppler' ? DOP.y : SRC.y;
+      if (mode === 'vertical') {             // upright slice at z = 0 (facing the starting camera), or along the street
+        rr = Math.sqrt(Math.max(r * r - (C.z - sz) * (C.z - sz), 0));
+        ring.position.set(C.x, C.y, sz);
+        ring.rotation.set(0, 0, 0);
+      } else {                               // flat slice at hand (or siren) height
+        rr = Math.sqrt(Math.max(r * r - (C.y - sy) * (C.y - sy), 0));
+        ring.position.set(C.x, sy, C.z);
+        ring.rotation.set(-Math.PI / 2, 0, 0);
+      }
+      if (rr < 0.02) continue;
+      ring.visible = true;
+      ring.scale.setScalar(rr);
+      ring.material.uniforms.uR.value = rr;
+      ring.material.uniforms.uOpacity.value = op;
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// UI
+// ---------------------------------------------------------------------------
+const $ = (id) => document.getElementById(id);
+const ui = {
+  particles: $('tParticles'),
+  real: $('tReal'), speedRow: $('speedRow'),
+  speed: $('speed'), loud: $('loud'), speedVal: $('speedVal'), loudVal: $('loudVal'), seg: $('modeSeg'),
+  freq: $('freq'), freqVal: $('freqVal'),
+};
+let mode = EMBED ? 'horizontal' : 'volume';
+if (EMBED) shared.uWedge.value = 0;
+// Source: the clapping person, the speaker or the Doppler street (declared at the top).
+// The big button claps, switches the speaker's tone on and off, or sends the fire truck.
+const clapBtn = $('clapBtn');
+function syncSourceUI() {
+  const spk = source === 'speaker', dop = source === 'doppler';
+  figure.visible = source === 'person';
+  djSet.visible = spk;
+  dopSet.visible = dop;
+  grid.visible = !dop;
+  if (djHead) djHead.visible = !(spk && firstPerson);   // first person sees through the DJ's eyes
+  dopPeople.forEach((P, i) => { P.head.visible = !(dop && firstPerson && i === listenWho); });
+  for (const L of LISTENERS) {                          // listeners stand around the clapper, or on the dance floor
+    const [x, z] = spk ? DJ_SPOTS[L.name] : [L.x, L.z];
+    L.obj.position.set(x, 0, z);
+    L.obj.rotation.y = Math.atan2(-x, -(z - (spk ? DJ_Z : 0)));   // face the clapper / the DJ
+    L.obj.visible = !dop && L.box.checked;
+  }
+  clapBtn.textContent = dop ? (dopRun ? veh().btn.slice(0, 2) + ' Send it again' : veh().btn) : spk ? (toneOn ? '⏹ Stop tone' : '🔊 Play tone') : '👏 Clap';
+  clapBtn.classList.toggle('playing', spk && toneOn);
+  $('repeatLbl').classList.toggle('off', spk);
+  $('realLbl').classList.toggle('off', dop);
+  $('freqRow').hidden = dop;
+  $('truckRow').hidden = !dop;
+  $('dopSection').hidden = !dop;
+  $('listenerSection').hidden = dop;
+  syncReal();
+  document.querySelector('#panel h1').textContent = dop ? 'The Doppler effect' : spk ? 'Sound from a speaker' : 'Sound from a clap';
+}
+function setTone(on) {
+  if (on === toneOn) return;
+  toneOn = on;
+  if (on) startToneSegment(waveTime);
+  else endToneSegment();
+  syncAudio();
+  syncSourceUI();
+}
+function mainAction() {
+  if (source === 'speaker') setTone(!toneOn);
+  else if (source === 'doppler') startDopRun();
+  else startClap();
+}
+clapBtn.addEventListener('click', mainAction);
+
+// Doppler: send the truck (pressing again starts it over from the left)
+let listenWho = 0;   // which person on the sidewalk we hear (and see through in first person)
+function startDopRun() {
+  dopRun = { t0: waveTime, v: truckFrac() * DOP.C, end: -1 };
+  veh().obj.visible = true;
+  syncSliders();
+  syncSourceUI();
+}
+function stopDopRun() {
+  dopRun = null;
+  for (const k in VEHICLES) VEHICLES[k].obj.visible = false;
+  syncSiren(null);
+}
+function updateDoppler() {
+  if (!dopRun) { shared.uDopT.value = -1; return; }
+  const T = waveTime - dopRun.t0, sx = DOP.x0 + dopRun.v * T;          // where the siren is now
+  if (dopRun.end < 0 && sx >= DOP.x1) dopRun.end = Math.ceil(DOP.f * T - 1e-6) / DOP.f;   // past the school: siren off after this cycle
+  const V = veh(), obj = V.obj;
+  obj.position.set(sx - V.nose, vehicle === 'jet' ? V.y : 0, V.z);
+  obj.visible = obj.position.x < 70;
+  for (const w of truckWheels) w.rotation.z = -(sx - DOP.x0) / 0.55;  // rolling, not sliding
+  const flash = Math.floor(simTime * 6) % 2;
+  for (const L of truckLights) L.m.emissiveIntensity = dopRun.end < 0 && L.phase === flash ? 2.5 : 0.2;
+  for (const f of jetFlame) { f.visible = dopRun.end < 0; f.scale.set(1, 0.85 + 0.3 * Math.random(), 1); }
+  shared.uDopT.value = T; shared.uDopEnd.value = dopRun.end; shared.uDopV.value = dopRun.v;
+  syncSiren(dopTau(dopPeople[listenWho].ear.x, dopPeople[listenWho].ear.y, dopPeople[listenWho].ear.z), T);
+  // done once the truck is gone and the last wave has faded away; Loop sends it again
+  if (dopRun.end >= 0 && !obj.visible && DOP.C * (T - dopRun.end) > DOP.fade1) {
+    stopDopRun();
+    if (tRepeat.checked) startDopRun();
+    else syncSourceUI();
+  }
+}
+// The siren as the chosen person hears it: the pitch it had when that sound left the truck (it wails up and
+// down), times the Doppler shift C / (C - v cos θ), where θ is the angle between the truck's motion and the
+// line to the listener at that moment. Louder when the truck was close. Silent until the first wave arrives.
+let siren = null;
+const SIREN_BASE = 700, SIREN_SWING = 250, SIREN_PERIOD = 3;   // Hz, Hz, sim-seconds per wail
+function syncSiren(w, T) {
+  if (!siren && !w) return;
+  if (!siren) {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const gain = ctx.createGain(); gain.gain.value = 0; gain.connect(ctx.destination);
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2600; lp.connect(gain);
+    const osc = ctx.createOscillator(); osc.type = 'sawtooth'; osc.frequency.value = SIREN_BASE; osc.connect(lp); osc.start();
+    // jet engine: a roar (looping noise, played faster or slower with the Doppler shift) plus a turbine whine
+    const jetGain = ctx.createGain(); jetGain.gain.value = 0; jetGain.connect(ctx.destination);
+    const buf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    const noise = ctx.createBufferSource(); noise.buffer = buf; noise.loop = true;
+    const roar = ctx.createBiquadFilter(); roar.type = 'bandpass'; roar.frequency.value = JET_ROAR; roar.Q.value = 0.6;
+    noise.connect(roar); roar.connect(jetGain); noise.start();
+    const whineGain = ctx.createGain(); whineGain.gain.value = 0.12; whineGain.connect(jetGain);
+    const whine = ctx.createOscillator(); whine.type = 'triangle'; whine.frequency.value = JET_WHINE; whine.connect(whineGain); whine.start();
+    siren = { ctx, gain, osc, jetGain, noise, roar, whine };
+  }
+  if (siren.ctx.state === 'suspended') siren.ctx.resume();
+  const t = siren.ctx.currentTime;
+  const isJet = vehicle === 'jet';
+  if (!w || paused || source !== 'doppler') {
+    siren.gain.gain.setTargetAtTime(0, t, 0.03); siren.jetGain.gain.setTargetAtTime(0, t, 0.03);
+    return;
+  }
+  const shift = DOP.C / (DOP.C - dopRun.v * w.dx / w.r);
+  const a = +ui.loud.value, near = Math.min(1, (isJet ? 8 : 5) / w.r) * dopFall(w.r) / dopFall(0);
+  if (isJet) {
+    dopHeard = { f0: JET_WHINE, shift, f: JET_WHINE * shift };
+    siren.noise.playbackRate.setTargetAtTime(shift, t, 0.02);
+    siren.roar.frequency.setTargetAtTime(JET_ROAR * shift, t, 0.02);
+    siren.whine.frequency.setTargetAtTime(Math.min(JET_WHINE * shift, 6000), t, 0.02);
+    siren.jetGain.gain.setTargetAtTime(0.5 * a * a * near, t, 0.03);
+    siren.gain.gain.setTargetAtTime(0, t, 0.03);
+  } else {
+    const f0 = SIREN_BASE + SIREN_SWING * Math.sin(2 * Math.PI * w.tau / SIREN_PERIOD);
+    dopHeard = { f0, shift, f: f0 * shift };
+    siren.osc.frequency.setTargetAtTime(Math.min(f0 * shift, 4000), t, 0.02);
+    siren.gain.gain.setTargetAtTime(0.16 * a * a * near, t, 0.03);
+    siren.jetGain.gain.setTargetAtTime(0, t, 0.03);
+  }
+}
+const JET_ROAR = 380, JET_WHINE = 520;   // Hz: centre of the engine roar, pitch of the turbine whine
+let dopHeard = null;   // last pitch heard (for checking)
+
+// Each scene keeps its own camera: going to the street and back puts you where you were.
+const camStore = {};
+const camNow = () => ({ pos: camera.position.clone(), target: controls.target.clone(), maxD: controls.maxDistance });
+function camSet(c) { camera.position.copy(c.pos); controls.target.copy(c.target); controls.maxDistance = c.maxD; controls.update(); }
+camStore.doppler = { pos: new THREE.Vector3(0, 3.8, 24), target: DOP.center.clone(), maxD: 45 };   // like the other scenes: low, facing the school
+
+$('sourceSeg').addEventListener('click', (e) => {
+  const btn = e.target.closest('button');
+  if (!btn || btn.dataset.src === source) return;
+  const prev = source, fp = firstPerson, street = (prev === 'doppler') !== (btn.dataset.src === 'doppler');
+  if (fp) setFirstPerson(false);
+  if (street) camStore[prev === 'doppler' ? 'doppler' : 'stage'] = camNow();
+  source = btn.dataset.src;
+  for (const b of $('sourceSeg').children) b.classList.toggle('on', b === btn);
+  if (source !== 'speaker') setTone(false);
+  if (source !== 'person') { tRepeat.checked = false; anim = null; queued = false; pose = clonePose(POSES.rest); applyPose(); }
+  if (street) {
+    stopDopRun();
+    clapTimes.fill(-1); toneStart.fill(-1); toneEnd.fill(-1);   // waves from the other scene vanish
+    camSet(camStore[source === 'doppler' ? 'doppler' : 'stage']);
+    shared.uApex.value.set(source === 'doppler' ? DOP.center.x : 0, 0, source === 'doppler' ? DOP.center.z : 0);
+    sun.position.set(4, 8, 6).add(source === 'doppler' ? DOP.center : new THREE.Vector3());
+    sun.target.position.copy(source === 'doppler' ? DOP.center : new THREE.Vector3());
+    sun.target.updateMatrixWorld();
+    const sh = source === 'doppler' ? 26 : 11;          // the street is wider: cast shadows over all of it
+    Object.assign(sun.shadow.camera, { left: -sh, right: sh, top: sh, bottom: -sh });
+    sun.shadow.camera.updateProjectionMatrix();
+    rebuildAir();
+  }
+  if (fp) setFirstPerson(true);   // jump to the new performer's (or listener's) eyes
+  syncSliders();
+  syncSourceUI();
+});
+// Choose what passes by: its sound source moves to the new height, so the air is rebuilt to slice through it
+function setVehicle(k) {
+  speeds[vehicle] = +$('truckSpd').value;       // each vehicle remembers its own speed setting
+  vehicle = k;
+  for (const b of $('vehicleSeg').children) b.classList.toggle('on', b.dataset.veh === k);
+  stopDopRun();
+  const V = veh();
+  Object.assign(DOP, { y: V.y, z: V.z, x0: V.x0, x1: V.x1 });
+  shared.uDopS0.value.set(DOP.x0, DOP.y, DOP.z);
+  $('truckSpd').max = V.max;
+  $('truckSpd').value = speeds[k];
+  $('truckLbl').textContent = V.label;
+  $('truckNote').textContent = V.note;
+  rebuildAir();
+  syncSliders();
+  syncSourceUI();
+}
+const speeds = { truck: VEHICLES.truck.speed, jet: VEHICLES.jet.speed };
+$('truckNote').textContent = VEHICLES.truck.note;
+$('vehicleSeg').addEventListener('click', (e) => {
+  const btn = e.target.closest('button');
+  if (btn && btn.dataset.veh !== vehicle) setVehicle(btn.dataset.veh);
+});
+$('listenSeg').addEventListener('click', (e) => {
+  const btn = e.target.closest('button');
+  if (!btn) return;
+  listenWho = +btn.dataset.who;
+  for (const b of $('listenSeg').children) b.classList.toggle('on', b === btn);
+  if (firstPerson) { setFirstPerson(false); setFirstPerson(true); }
+  syncSourceUI();
+});
+
+// Sound: the speaker really plays its tone (a pure sine wave at the chosen frequency, louder with more amplitude)
+let audio = null;
+function syncAudio() {
+  if (!audio && !toneOn) return;
+  if (!audio) {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const gain = ctx.createGain();
+    gain.gain.value = 0;
+    gain.connect(ctx.destination);
+    const osc = ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.value = freq;
+    osc.connect(gain);
+    osc.start();
+    audio = { ctx, gain, osc };
+  }
+  if (audio.ctx.state === 'suspended') audio.ctx.resume();
+  const t = audio.ctx.currentTime, a = +ui.loud.value;
+  audio.osc.frequency.setTargetAtTime(freq, t, 0.015);
+  audio.gain.gain.setTargetAtTime(toneOn && !paused ? 0.32 * a * a : 0, t, 0.03);   // smooth, so it never clicks
+}
+const collapseBtn = $('collapseBtn');
+collapseBtn.addEventListener('click', () => {
+  const collapsed = $('panel').classList.toggle('collapsed');
+  collapseBtn.title = collapsed ? 'Show controls' : 'Hide controls';
+  collapseBtn.setAttribute('aria-expanded', String(!collapsed));
+});
+// Rotate: slowly orbit the camera around the figure; zoom and tilt still work while it turns
+// First person: see through the clapper's eyes. Same controls: drag to look around,
+// scroll to zoom (narrows the field of view), Rotate turns you slowly on the spot.
+const EYE = new THREE.Vector3(0, 1.70, 0.1);
+const tFirst = $('tFirst');
+let firstPerson = false, saved = null;
+function setFirstPerson(on) {
+  firstPerson = on;
+  if (on) {
+    saved = {
+      pos: camera.position.clone(), target: controls.target.clone(), fov: camera.fov, near: camera.near,
+      minD: controls.minDistance, maxD: controls.maxDistance, minP: controls.minPolarAngle, maxP: controls.maxPolarAngle,
+    };
+    // start looking where the figure faces (toward its hands), slightly downward
+    const eye = source === 'speaker' ? DJ_EYE : source === 'doppler' ? dopPeople[listenWho].eye : EYE;
+    controls.target.copy(eye).add(new THREE.Vector3(0, -0.0025, 0.0097));
+    camera.position.copy(eye);
+    controls.minDistance = controls.maxDistance = 0.01;   // orbit a tiny circle = turn your head
+    controls.minPolarAngle = 0.08 * Math.PI;
+    controls.maxPolarAngle = 0.92 * Math.PI;
+    controls.enableZoom = false;
+    controls.rotateSpeed = -0.35;                         // drag right to look right
+    camera.fov = 70; camera.near = 0.02;
+    head.visible = false;
+    if (djHead) djHead.visible = false;
+    if (source === 'doppler') dopPeople[listenWho].head.visible = false;
+  } else {
+    camera.position.copy(saved.pos); controls.target.copy(saved.target);
+    controls.minDistance = saved.minD; controls.maxDistance = saved.maxD;
+    controls.minPolarAngle = saved.minP; controls.maxPolarAngle = saved.maxP;
+    controls.enableZoom = true;
+    controls.rotateSpeed = 1;
+    camera.fov = saved.fov; camera.near = saved.near;
+    head.visible = true;
+    if (djHead) djHead.visible = true;
+    for (const P of dopPeople) P.head.visible = true;
+  }
+  camera.updateProjectionMatrix();
+  shared.uNear.value = on ? 1 : 0;
+  shared.uWedge.value = mode === 'volume' && !on ? 1 : 0;
+}
+tFirst.addEventListener('change', () => setFirstPerson(tFirst.checked));
+renderer.domElement.addEventListener('wheel', (e) => {   // zoom in first person = change field of view
+  if (!firstPerson) return;
+  e.preventDefault();
+  camera.fov = THREE.MathUtils.clamp(camera.fov * Math.exp(e.deltaY * 0.001), 20, 90);
+  camera.updateProjectionMatrix();
+}, { passive: false });
+
+const tRotate = $('tRotate');
+controls.autoRotateSpeed = -2.0;  // reversed direction, one full turn every 30 seconds
+tRotate.addEventListener('change', () => { controls.autoRotate = tRotate.checked; });
+let paused = false;
+const pauseBtn = $('pauseBtn');
+pauseBtn.addEventListener('click', () => {
+  paused = !paused;
+  pauseBtn.textContent = paused ? '▶ Play' : '⏸ Pause';
+  pauseBtn.classList.toggle('on', paused);
+  syncAudio();                                   // pausing silences the speaker (and the siren) too
+});
+// Keep clapping: one clap per pulse length, so each clap's wave is fully out of the hands before the next
+const repeatGap = () => (lamOf(freq) + 0.6) / WAVE.c;   // sim-seconds between claps
+const tRepeat = $('tRepeat');
+tRepeat.addEventListener('change', () => {
+  if (!tRepeat.checked) return;
+  if (source === 'doppler') { if (!dopRun) startDopRun(); }
+  else if (!anim) startClap();
+});
+function autoClap() {
+  if (!tRepeat.checked || source !== 'person') return;   // (in Doppler, Loop sends the truck again: see updateDoppler)
+  const idle = !anim || anim.i >= 3;            // not already on the way to a clap
+  const due = lastClap < 0 || simTime - lastClap >= repeatGap() - 0.45;  // ≈0.45 s from start to contact
+  if (idle && due) startClap();
+}
+window.addEventListener('keydown', (e) => {
+  if (EMBED) return;
+  if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) mainAction(); }
+});
+// ---------------------------------------------------------------------------
+// Follow a particle: click a dot to highlight it. A coloured dot rides along with that bit of
+// air, and a faint ring stays at the spot it started from, so students can see the particle
+// only moves back and forth while the wave passes; it doesn't travel with the wave.
+// ---------------------------------------------------------------------------
+const PICK_COLORS = [0xff7a1a, 0xff3fd0, 0x5dff4a, 0xff3b3b, 0x3ad8ff, 0xffe14a];
+let picks = [];                                     // { i: particle index, color }
+const pickGroup = new THREE.Group();
+scene.add(pickGroup);
+// the dot uses the same vertex shader as the air, so it moves exactly like the particle it marks
+const pickVS = particleVS
+  .replace(/gl_PointSize = [^;]*;/, 'gl_PointSize = uSize * uPx;')
+  .replace('attribute float edge;', 'attribute float edge;\n  attribute vec3 pickColor;\n  varying vec3 vPick;')
+  .replace('vEdge = edge;', 'vEdge = edge; vPick = pickColor;');
+const pickDotMat = new THREE.ShaderMaterial({
+  uniforms: { ...shared, uSize: { value: 10 } },
+  vertexShader: pickVS,
+  fragmentShader: /* glsl */`
+    varying vec3 vPick;
+    void main() {
+      float d = length(gl_PointCoord - 0.5);
+      if (d > 0.5) discard;
+      vec3 col = mix(vPick, vec3(1.0), smoothstep(0.30, 0.40, d));   // white outline
+      gl_FragColor = vec4(col, smoothstep(0.5, 0.44, d));
+    }`,
+  transparent: true, depthTest: false, depthWrite: false,
+});
+const pickHomeMat = new THREE.ShaderMaterial({
+  uniforms: { uSize: { value: 22 }, uPx: shared.uPx },
+  vertexShader: /* glsl */`
+    uniform float uSize, uPx;
+    attribute vec3 pickColor;
+    varying vec3 vPick;
+    void main() {
+      vPick = pickColor;
+      gl_PointSize = uSize * uPx;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }`,
+  fragmentShader: /* glsl */`
+    varying vec3 vPick;
+    void main() {
+      float d = length(gl_PointCoord - 0.5);
+      float a = smoothstep(0.34, 0.40, d) * smoothstep(0.5, 0.45, d);   // thin ring
+      if (a < 0.01) discard;
+      gl_FragColor = vec4(vPick, 0.75 * a);
+    }`,
+  transparent: true, depthTest: false, depthWrite: false,
+});
+const pickHomes = new THREE.Points(new THREE.BufferGeometry(), pickHomeMat);
+const pickDots = new THREE.Points(new THREE.BufferGeometry(), pickDotMat);
+for (const o of [pickHomes, pickDots]) { o.frustumCulled = false; o.renderOrder = 10; pickGroup.add(o); }
+pickDots.renderOrder = 11;
+
+function updatePicks() {
+  const n = picks.length, src = air.geometry.attributes;
+  const pos = new Float32Array(3 * n), seed = new Float32Array(n), edge = new Float32Array(n).fill(1), col = new Float32Array(3 * n);
+  picks.forEach((pk, k) => {
+    pos.set(src.position.array.subarray(3 * pk.i, 3 * pk.i + 3), 3 * k);
+    seed[k] = src.seed.array[pk.i];
+    const c = new THREE.Color(pk.color); col.set([c.r, c.g, c.b], 3 * k);
+  });
+  for (const o of [pickHomes, pickDots]) {
+    o.geometry.dispose();
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('seed', new THREE.BufferAttribute(seed, 1));
+    g.setAttribute('edge', new THREE.BufferAttribute(edge, 1));
+    g.setAttribute('pickColor', new THREE.BufferAttribute(col, 3));
+    o.geometry = g;
+  }
+  $('clearPicks').disabled = n === 0;
+}
+function clearPicks() { picks = []; updatePicks(); }
+$('clearPicks').addEventListener('click', clearPicks);
+
+// The same wave displacement the vertex shader computes, so we know where every dot is right now.
+const GPI = 0.7265625 * Math.PI;
+const Gw = (t) => t - (35 * t + 28 * Math.sin(2 * t) + 7 * Math.sin(4 * t) + 1.3333333 * Math.sin(6 * t) + 0.125 * Math.sin(8 * t)) / 128;
+function cycleU(x, lam) {
+  const W = WFRAC * lam, W2 = lam - W;
+  return x < W ? W / Math.PI * Gw(Math.PI * x / W) : W / Math.PI * (GPI - Gw(Math.PI * (x - W) / W2));
+}
+// the waves in the air right now: fronts (how far each has travelled) with their wavelengths
+function liveWaves() {
+  const c = WAVE.c, t = waveTime, claps = [], tones = [];
+  for (let i = 0; i < MAX_CLAPS; i++) if (clapTimes[i] >= 0) claps.push([c * (t - clapTimes[i]), clapLams[i]]);
+  for (let i = 0; i < MAX_TONES; i++) if (toneStart[i] >= 0) tones.push([c * (t - toneStart[i]), toneEnd[i] >= 0 ? c * (t - toneEnd[i]) : -Infinity, toneLam[i]]);
+  return { claps, tones };
+}
+function waveU(r, w) {       // outward displacement as a share of the amplitude (0 to 1), same as the shader
+  let u = 0;
+  for (const [f, lam] of w.claps) { const x = f - r; if (x >= 0 && x < lam) u += cycleU(x, lam) / (PEAK_K * lam); }
+  for (const [f, fe, lam] of w.tones) { const x = f - r; if (x >= 0 && fe - r < 0) u += cycleU(x % lam, lam) / (PEAK_K * lam); }
+  return u;
+}
+const scaleAt = (r) => shared.uAmp.value * 25 / (25 + r) * (1 - smoothstep(11, WAVE.maxR, r));
+const clapDisp = (r, w) => waveU(r, { claps: w.claps, tones: [] }) * scaleAt(r);
+const toneDisp = (r, w) => waveU(r, { claps: [], tones: w.tones }) * TONE_SHARE * scaleAt(r);
+
+function pickAt(clientX, clientY, only = null) {   // only: check just these particle indices
+  const rect = renderer.domElement.getBoundingClientRect();
+  const mx = clientX - rect.left, my = clientY - rect.top, W = rect.width, H = rect.height;
+  camera.updateMatrixWorld();
+  const m = new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).elements;
+  const A = air.geometry.attributes, P = A.position.array, S = A.seed.array, E = A.edge.array;
+  const n = Math.min(air.geometry.drawRange.count, P.length / 3);
+  const waves = liveWaves(), anyWave = waves.claps.length + waves.tones.length > 0;
+  const dr = shared.uDrift.value, R2 = 14 * 14;          // pick within 14 px of the click
+  let best = -1, bestScore = Infinity;
+  const count = only ? only.length : n;
+  for (let k = 0; k < count; k++) {
+    const i = only ? only[k] : k;
+    if (E[i] < 0.3) continue;                           // too faint to see
+    let x = P[3 * i], y = P[3 * i + 1], z = P[3 * i + 2];
+    const dw = dopRun ? dopTau(x, y, z) : null;
+    if (dw) {                                           // the moving siren (same as dopU() in the shader)
+      const u = cycleU((DOP.f * dw.tau) % 1, 1) / PEAK_K * shared.uAmp.value * dopFall(dw.r) / dw.r;
+      x += dw.dx * u; y += dw.dy * u; z += dw.dz * u;
+    }
+    if (anyWave) {
+      let ox = 0, oy = 0, oz = 0;
+      if (waves.claps.length) {
+        const dx = x - SRC.x, dy = y - SRC.y, dz = z - SRC.z;
+        const r = Math.max(Math.sqrt(dx * dx + dy * dy + dz * dz), 1e-4), u = clapDisp(r, waves) / r;
+        ox += dx * u; oy += dy * u; oz += dz * u;
+      }
+      if (waves.tones.length) for (const S of SPK) {
+        const dx = x - S.x, dy = y - S.y, dz = z - S.z;
+        const r = Math.max(Math.sqrt(dx * dx + dy * dy + dz * dz), 1e-4), u = toneDisp(r, waves) / r;
+        ox += dx * u; oy += dy * u; oz += dz * u;
+      }
+      x += ox; y += oy; z += oz;
+    }
+    const sd = S[i];
+    x += 0.012 * Math.sin(dr * 7.3 + sd * 61); y += 0.012 * Math.sin(dr * 6.1 + sd * 23); z += 0.012 * Math.sin(dr * 8.9 + sd * 97);
+    const w = m[3] * x + m[7] * y + m[11] * z + m[15];
+    if (w < (firstPerson ? 0.6 : 0.05)) continue;       // behind the camera (or faded out right in front of the eyes)
+    const px = ((m[0] * x + m[4] * y + m[8] * z + m[12]) / w * 0.5 + 0.5) * W;
+    const py = (0.5 - (m[1] * x + m[5] * y + m[9] * z + m[13]) / w * 0.5) * H;
+    const d2 = (px - mx) * (px - mx) + (py - my) * (py - my);
+    if (d2 > R2) continue;
+    const score = Math.sqrt(d2) + 0.4 * w;              // nearest to the click, then nearest to the camera
+    if (score < bestScore) { bestScore = score; best = i; }
+  }
+  return best;
+}
+function togglePick(i) {
+  const at = picks.findIndex((pk) => pk.i === i);
+  if (at >= 0) picks.splice(at, 1);                     // clicking a followed dot again lets it go
+  else {
+    if (picks.length >= PICK_COLORS.length) picks.shift();
+    const used = new Set(picks.map((pk) => pk.color));
+    picks.push({ i, color: PICK_COLORS.find((c) => !used.has(c)) });
+    tellLesson('pick');
+  }
+  updatePicks();
+}
+// a click (not a drag to rotate) on a dot picks it
+let down = null;
+renderer.domElement.addEventListener('pointerdown', (e) => { if (e.button === 0) down = { x: e.clientX, y: e.clientY, t: performance.now() }; });
+renderer.domElement.addEventListener('pointerup', (e) => {
+  if (!down || e.button !== 0) return;
+  const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y), quick = performance.now() - down.t < 500;
+  down = null;
+  if (moved > 5 || !quick) return;
+  if (probing) { probeAt(e.clientX, e.clientY); return; }
+  if (!air.visible) return;
+  // a click on an existing highlighted dot always releases it, even if a plain dot is nearer the mouse
+  let hit = picks.length ? pickAt(e.clientX, e.clientY, picks.map((pk) => pk.i)) : -1;
+  if (hit < 0) hit = pickAt(e.clientX, e.clientY);
+  if (hit >= 0) togglePick(hit);
+});
+
+const tBubble = $('tBubble');
+function syncToggles() {
+  pickGroup.visible = ui.particles.checked;
+  $('pickRow').hidden = !ui.particles.checked;
+  air.visible = ui.particles.checked;
+  ui.seg.classList.toggle('disabled', !ui.particles.checked && !tBubble.checked);   // views work for both
+  bubbles.visible = tBubble.checked;
+}
+// particles and the bubble are two ways of showing the same wave: turning one on turns the other off
+ui.particles.addEventListener('change', () => { if (ui.particles.checked) tBubble.checked = false; syncToggles(); });
+tBubble.addEventListener('change', () => { if (tBubble.checked) ui.particles.checked = false; syncToggles(); });
+syncToggles();
+
+function syncSliders() {
+  const sp = +ui.speed.value;
+  ui.speedVal.textContent = sp === 0 ? 'paused' : `${sp.toFixed(2)}×`;
+  ui.loudVal.textContent = `${Math.round(+ui.loud.value * 100)}%`;
+  freq = Math.round(FREQ_MIN * Math.pow(FREQ_MAX / FREQ_MIN, +ui.freq.value));   // log scale: equal steps = equal musical intervals
+  ui.freqVal.textContent = `${freq} Hz · wavelength ${lamOf(freq).toFixed(2)} m`;
+  syncAudio();
+  // metres the air moves back and forth (same at every frequency)
+  shared.uAmp.value = (source === 'doppler' ? dopAmp() : AMP_MAX) * +ui.loud.value;
+  $('truckVal').textContent = `${Math.round(truckFrac() * 100)}% of the speed of sound`;
+}
+$('truckSpd').addEventListener('input', syncSliders);   // takes effect the next time the truck is sent
+ui.speed.addEventListener('input', syncSliders);
+function syncReal() { ui.speedRow.classList.toggle('off', ui.real.checked && source !== 'doppler'); }
+ui.real.addEventListener('change', syncReal);
+syncReal();
+ui.loud.addEventListener('input', syncSliders);
+ui.freq.value = Math.log(freq / FREQ_MIN) / Math.log(FREQ_MAX / FREQ_MIN);
+ui.freq.addEventListener('input', syncSliders);
+// a new pitch takes effect in the air when the slider is let go: the old stretch of tone finishes its
+// cycle and the new one carries straight on from there (waves already out keep their wavelength)
+ui.freq.addEventListener('change', () => {
+  if (toneOn && activeTone() >= 0 && Math.abs(toneLam[activeTone()] - lamOf(freq)) > 1e-6) startToneSegment(endToneSegment());
+});
+syncSliders();
+
+ui.seg.addEventListener('click', (e) => {
+  const btn = e.target.closest('button');
+  if (!btn || btn.dataset.mode === mode) return;
+  mode = btn.dataset.mode;
+  for (const b of ui.seg.children) b.classList.toggle('on', b === btn);
+  rebuildAir();
+  shared.uWedge.value = mode === 'volume' && !firstPerson ? 1 : 0;
+  airMat.uniforms.uSize.value = MODES[mode].size;
+  airMat.uniforms.uAlpha.value = MODES[mode].alpha;
+  syncToggles();
+});
+
+
+function rebuildAir() {
+  air.geometry.dispose();
+  air.geometry = buildAir(mode);
+  clearPicks();                      // a new view has different particles
+  applyDensity();
+}
+
+// Keep the whole control panel on screen without scrolling: shrink it if the window is too short
+function fitPanel() {
+  const panel = $('panel');
+  panel.style.transform = '';
+  const room = window.innerHeight - 32;
+  const k = Math.min(1, room / panel.offsetHeight);
+  if (k < 1) panel.style.transform = `scale(${k})`;
+}
+new ResizeObserver(fitPanel).observe($('panel'));
+
+// Move the panel: drag it by its title bar. It always stays fully on screen.
+{
+  const panel = $('panel'), headBar = panel.querySelector('.head');
+  const keepOnScreen = () => {
+    const r = panel.getBoundingClientRect();
+    panel.style.left = Math.min(Math.max(r.left, 0), Math.max(window.innerWidth - r.width, 0)) + 'px';
+    panel.style.top = Math.min(Math.max(r.top, 0), Math.max(window.innerHeight - r.height, 0)) + 'px';
+  };
+  let grab = null;
+  headBar.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || e.target.closest('button')) return;   // the collapse button still just collapses
+    const r = panel.getBoundingClientRect();
+    grab = { dx: e.clientX - r.left, dy: e.clientY - r.top };
+    headBar.setPointerCapture(e.pointerId);
+    panel.classList.add('dragging');
+  });
+  headBar.addEventListener('pointermove', (e) => {
+    if (!grab) return;
+    panel.style.left = e.clientX - grab.dx + 'px';
+    panel.style.top = e.clientY - grab.dy + 'px';
+    keepOnScreen();
+  });
+  const drop = () => { grab = null; panel.classList.remove('dragging'); };
+  headBar.addEventListener('pointerup', drop);
+  headBar.addEventListener('pointercancel', drop);
+  window.addEventListener('resize', keepOnScreen);
+}
+
+function onResize() {
+  const W = window.innerWidth, H = window.innerHeight;
+  camera.aspect = W / H;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  shared.uPx.value = renderer.getPixelRatio() * window.innerHeight / 800;
+  fitPanel();
+}
+window.addEventListener('resize', onResize);
+onResize();
+
+// ---------------------------------------------------------------------------
+// Lessons: the course page shows this page in a frame and drives it with window.sim.
+//   sim.set({...})   put the scene in a known state (anything left out stays as it is)
+//   sim.clap(), sim.tone(on), sim.sleep(on)
+//   sim.onEvent = (name, details) => ...
+// Events: clap · pick (a dot is followed) · passed (a wave went all the way past that dot) ·
+//         band (what was clicked while probing) · orbit (the view was turned)
+// ---------------------------------------------------------------------------
+let asleep = false;            // true while the lesson is showing something else: skip the drawing
+let probing = false;           // clicks name the part of the wave they land on, instead of following a dot
+const passedPicks = new Set();
+function watchPicks() {        // has a whole clap gone past a followed dot?
+  if (!EMBED || !picks.length || source !== 'person') return;
+  const P = air.geometry.attributes.position.array;
+  for (const pk of picks) {
+    const r = Math.hypot(P[3 * pk.i] - SRC.x, P[3 * pk.i + 1] - SRC.y, P[3 * pk.i + 2] - SRC.z);
+    for (let k = 0; k < MAX_CLAPS; k++) {
+      if (clapTimes[k] < 0 || WAVE.c * (waveTime - clapTimes[k]) - r < clapLams[k]) continue;
+      const id = pk.i + ':' + clapTimes[k];
+      if (!passedPicks.has(id)) { passedPicks.add(id); tellLesson('passed'); }
+    }
+  }
+}
+// Name the part of the wave under a click on the flat or upright slice. The click lands on moved air, so first
+// find where that air rests (rest + movement = click), then see if its neighbours are closer or further than normal.
+function probeAt(clientX, clientY) {
+  const rect = renderer.domElement.getBoundingClientRect();
+  const ray = new THREE.Raycaster();
+  ray.setFromCamera(new THREE.Vector2((clientX - rect.left) / rect.width * 2 - 1, 1 - (clientY - rect.top) / rect.height * 2), camera);
+  const plane = mode === 'horizontal' ? new THREE.Plane(new THREE.Vector3(0, 1, 0), -SRC.y) : new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+  const q = ray.ray.intersectPlane(plane, new THREE.Vector3());
+  if (!q) return;
+  const spk = source === 'speaker', from = spk ? SPK[0] : SRC, w = liveWaves();
+  const disp = (r) => spk ? toneDisp(r, w) : clapDisp(r, w);
+  const R = q.distanceTo(from);
+  let lo = 0.001, hi = R;                       // rest + movement only ever grows outward, so halve the range
+  for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (m + disp(m) < R) lo = m; else hi = m; }
+  const squeeze = (disp(lo) - disp(lo + 0.02)) / 0.02;
+  const kind = squeeze > 0.12 ? 'compression' : squeeze < -0.12 ? 'rarefaction' : 'between';
+  document.querySelectorAll('.bandTag').forEach((t) => t.remove());
+  const tag = document.createElement('div');
+  tag.className = 'bandTag';
+  tag.textContent = { compression: 'Compression', rarefaction: 'Rarefaction', between: 'In between' }[kind];
+  tag.style.cssText = `left:${clientX}px;top:${clientY}px;background:${{ compression: '#ffd23f', rarefaction: '#8fd0ff', between: '#ffffff' }[kind]}`;
+  document.body.appendChild(tag);
+  setTimeout(() => tag.remove(), 2500);
+  tellLesson('band', kind);
+}
+if (EMBED) {
+  const flip = (box, on) => { if (on !== undefined && box.checked !== on) box.click(); };
+  const setPaused = (on) => { if (on !== paused) pauseBtn.click(); };
+  let az0 = null;
+  controls.addEventListener('start', () => { az0 = [controls.getAzimuthalAngle(), controls.getPolarAngle()]; });
+  controls.addEventListener('end', () => {
+    if (az0 && Math.hypot(controls.getAzimuthalAngle() - az0[0], controls.getPolarAngle() - az0[1]) > 0.25) tellLesson('orbit');
+  });
+  window.sim = {
+    set onEvent(fn) { tellLesson = fn; },
+    set(s) {
+      if (s.clear) {                            // start fresh: no waves in the air, nothing followed
+        setPaused(false); setTone(false); stopDopRun();
+        clapTimes.fill(-1); toneStart.fill(-1); toneEnd.fill(-1);
+        anim = null; queued = false; pose = clonePose(POSES.rest);
+        clearPicks(); passedPicks.clear();
+      }
+      if (s.source && s.source !== source) document.querySelector(`#sourceSeg [data-src=${s.source}]`).click();
+      if (s.mode && s.mode !== mode) ui.seg.querySelector(`[data-mode=${s.mode}]`).click();
+      flip(ui.particles, s.particles);
+      flip(tBubble, s.bubble);
+      if (s.listeners) for (const L of LISTENERS) flip(L.box, s.listeners.includes(L.name));
+      if (s.speed !== undefined) { ui.speed.value = s.speed; syncSliders(); }
+      if (s.probe !== undefined) probing = s.probe;
+      if (s.paused !== undefined) setPaused(s.paused);
+      if (s.camera) { camera.position.set(...s.camera); controls.target.copy(FIGURE_CENTER); controls.update(); }
+    },
+    clap() { setPaused(false); startClap(); },
+    tone(on) { setPaused(false); setTone(on); },
+    sleep(on) { asleep = on; },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Main loop
+// ---------------------------------------------------------------------------
+const clock = new THREE.Clock();
+renderer.setAnimationLoop(() => {
+  const realDt = paused ? (clock.getDelta(), 0) : Math.min(clock.getDelta(), 0.05);   // pause freezes everything
+  // Real speed of sound: the figure moves in real time and the wave travels at 343 m/s
+  // (about 170× faster than the slowed-down wave), so it crosses the air in a few hundredths of a second.
+  const real = ui.real.checked && source !== 'doppler';   // (the street scene always runs slowed down)
+  const dt = real ? realDt : realDt * +ui.speed.value;
+  simTime += dt;
+  waveTime += real ? realDt * REAL_C / WAVE.c : dt;
+
+  autoClap();
+  updateAnim(dt);
+  applyPose();
+  expireClaps();
+
+  shared.uTime.value = waveTime;
+  shared.uDrift.value += realDt * 0.6;   // same drift pace as the old default playback speed
+  shared.uClaps.value = clapTimes.slice();
+  shared.uClapLam.value = clapLams.slice();
+  shared.uToneStart.value = toneStart.slice();
+  shared.uToneEnd.value = toneEnd.slice();
+  shared.uToneLam.value = toneLam.slice();
+  updateDoppler();
+  updateBubbles();
+  if (djSet.visible) {
+    // The cone moves exactly as far as the air touching it, at the same moment: as it pushes out, the air in
+    // front is pushed out with it (compression); as it pulls back, the air follows it back in (rarefaction).
+    const push = toneDisp(0.001, liveWaves());
+    for (const c of speakerCones) c.cone.position.z = c.z0 + push / c.S;   // floats out in front of the cabinet at the peak
+  }
+
+  controls.update();
+  const ap = shared.uApex.value;
+  shared.uCamDir.value.set(camera.position.x - ap.x, 0, camera.position.z - ap.z).normalize();
+  watchPicks();
+  if (!asleep) renderer.render(scene, camera);
+});
+</script>
+</body>
+</html>

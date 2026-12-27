@@ -1,0 +1,7 @@
+{
+  "lead": { "email": "jdoe@amsbronx.org", "displayName": "Jane Doe", "password": "change-me-teacher" },
+  "defaultStudentPassword": "change-me-student",
+  "students": [
+    { "email": "cdiaz2029@amsbronx.org", "displayName": "Carla Diaz" }
+  ]
+}

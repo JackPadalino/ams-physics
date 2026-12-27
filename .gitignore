@@ -1,0 +1,10 @@
+.DS_Store
+.claude/settings.local.json
+firebase-debug.log
+.firebase/
+node_modules/
+service-account*.json
+*-firebase-adminsdk-*.json
+roster*.json
+!roster.example.json
+*-debug.log

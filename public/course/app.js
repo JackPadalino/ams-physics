@@ -1,0 +1,286 @@
+// The course: home, unit and lesson pages, picked by the address after #.
+//   #/                     every unit
+//   #/sound                a unit and its lessons
+//   #/sound/what-is-sound  a lesson: words on the left, the scene on the right
+//   #/teacher              the teacher's class list, then one student's answers
+// Everyone signs in first. For teachers, every step is open and pasting works.
+import { units } from './content/sound.js';
+import { record, save as saveWork, started, isDone, startOver, loadFor, flush, watchStatus } from './progress.js';
+import { watchUser, signIn, leaveAccount, getProfile } from './firebase.js';
+import { classPage, studentPage } from './teacher.js';
+import { mountTube } from './tube.js';
+import { questionHTML, isAnswered, listen, tally, esc } from './questions.js';
+import { allowPasting } from './clipboard.js';
+
+const app = document.getElementById('app');
+let me = null;              // who is signed in: { uid, displayName, role }
+const isTeacher = () => me?.role === 'teacher';
+const lessonId = (u, l) => `${u.id}/${l.id}`;
+let leave = () => {};       // tidies up the page we're leaving
+
+function topbar(crumbs) {
+  return `<header class="topbar"><a class="brand" href="#/"><span class="logo">~</span> AMS Physics</a>
+    <nav class="crumbs" aria-label="Breadcrumb">${crumbs.map((c, i) => `<span${i === crumbs.length - 1 ? ' class="here"' : ''}>${c.to ? `<a href="${c.to}">${c.t}</a>` : c.t}</span>`).join('')}</nav>
+    <div class="who"><span class="status" role="status"></span>${isTeacher() ? '<a href="#/teacher">My class</a>' : ''}<span class="name">${esc(me.displayName)}</span><button data-out>Sign out</button></div></header>`;
+}
+const bar = (n, max, label) => `<div class="progress" role="progressbar" aria-label="${label}" aria-valuemin="0" aria-valuemax="${max}" aria-valuenow="${n}"><i style="width:${max ? n / max * 100 : 0}%"></i></div>`;
+
+// ---------- home ----------
+function homePage() {
+  document.title = 'AMS Physics';
+  app.innerHTML = topbar([]) + `<main class="page">
+    <h1 class="big">Physics you can see</h1>
+    <p class="lead">Try something, watch what happens, and work out why.</p>
+    <section class="cards">${units.map((u) => {
+      const done = u.lessons.filter((l) => isDone(lessonId(u, l))).length;
+      return `<a class="card c-orange" href="#/${u.id}"><span class="icon">${u.icon}</span>
+        <span class="grow"><b class="title">Unit ${u.order}: ${u.title}</b><span class="desc">${u.description}</span>
+        <span class="meta">${bar(done, u.lessons.length, `${u.title} progress`)} ${done} of ${u.lessons.length} lessons done</span></span>
+        <span class="btn primary">Open</span></a>`;
+    }).join('')}</section>
+    ${exploreCard()}</main>`;
+}
+const exploreCard = () => `<a class="card plain" href="explore.html"><span class="icon">🔭</span>
+  <span class="grow"><b class="title">Free explore</b><span class="desc">The full sound wave simulator, with the clapper, the speaker and the Doppler street. Nothing is checked here.</span></span>
+  <span class="btn">Open</span></a>`;
+
+// ---------- unit ----------
+function unitPage(u) {
+  document.title = `${u.title} · AMS Physics`;
+  const done = u.lessons.filter((l) => isDone(lessonId(u, l))).length;
+  const next = u.lessons.find((l) => !l.soon && !isDone(lessonId(u, l)));
+  app.innerHTML = topbar([{ t: u.title }]) + `<main class="page">
+    <section class="hero"><div><h1 class="big">Unit ${u.order}: ${u.title}</h1><p class="lead">${u.description}</p></div>
+      <div class="hero-side"><div class="row"><span>Unit progress</span><b>${done} of ${u.lessons.length} lessons</b></div>${bar(done, u.lessons.length, 'Unit progress')}
+      ${next ? `<a class="btn primary wide" href="#/${lessonId(u, next)}">${started(lessonId(u, next)) ? 'Continue' : 'Start'}: ${next.title}</a>` : '<p class="allset">You’ve finished every lesson that’s ready.</p>'}</div></section>
+    <section class="cards">${u.lessons.map((l, i) => {
+      const id = lessonId(u, l), fin = isDone(id), r = started(id) ? record(id) : null;
+      const inner = `<span class="icon">${l.icon}</span><span class="grow"><b class="title">Lesson ${i + 1}: ${l.title}
+          ${fin ? '<em class="pill good">✓ Done</em>' : r ? '<em class="pill">In progress</em>' : ''}</b>
+        <span class="desc">${l.description}</span>
+        ${l.soon ? '' : `<span class="meta">${bar(fin ? l.steps.length : r ? r.reached : 0, l.steps.length, `${l.title} progress`)} ${l.steps.length} steps, about ${l.minutes} minutes</span>`}</span>`;
+      return l.soon ? `<div class="card c-${l.color} soon">${inner}<span class="btn off">Coming soon</span></div>`
+        : `<a class="card c-${l.color}${l === next ? ' current' : ''}" href="#/${id}">${inner}<span class="btn ${l === next ? 'primary' : ''}">${fin ? 'Review' : r ? 'Continue' : 'Start'}</span></a>`;
+    }).join('')}</section>
+    ${exploreCard()}</main>`;
+}
+
+// ---------- lesson ----------
+function lessonPage(u, l) {
+  const id = lessonId(u, l), rec = record(id), save = () => saveWork(id), number = u.lessons.indexOf(l) + 1;
+  document.title = `${l.title} · AMS Physics`;
+  if (isTeacher()) rec.reached = Math.max(rec.reached, l.steps.length - 1);
+  app.innerHTML = `<div class="lesson c-${l.color}">${topbar([{ t: u.title, to: `#/${u.id}` }, { t: `Lesson ${number}` }])}
+    <div class="split">
+      <section class="panel"><div class="panel-head"><div class="lesson-name">Lesson ${number}: ${l.title}</div><nav class="steps" aria-label="Steps"></nav><h1 tabindex="-1"></h1></div>
+        <div class="panel-body"></div><div class="panel-foot"></div></section>
+      <section class="stage" aria-label="Simulation">
+        <div class="screen"><iframe title="Sound wave simulation" src="explore.html?embed=1" allow="autoplay"></iframe><div class="tube-box" hidden></div><div class="loading">Loading the air…</div></div>
+        <div class="controls"></div>
+      </section>
+    </div></div>`;
+  const $ = (q) => app.querySelector(q);
+  const frame = $('iframe'), tubeBox = $('.tube-box'), body = $('.panel-body'), foot = $('.panel-foot'), controls = $('.controls');
+  let sim = null, tube = null, ended = false;
+  let live = {};                                // what the control buttons show: { frozen, tone, particles, bubble, speed }
+  const step = () => l.steps[rec.step];
+
+  // --- progress through a step ---
+  const taskKey = (s, t) => `${s.id}/${t.id}`;
+  const taskDone = (s, t) => !!rec.tasks[taskKey(s, t)];
+  const answered = (q) => isAnswered(q, rec.answers[q.id]);
+  const stepDone = (s) => (s.tasks ?? []).every((t) => taskDone(s, t)) && (s.questions ?? []).every(answered);
+  function happened(name, detail) {             // something happened in the scene: does it tick off a task?
+    const s = step();
+    for (const t of s.tasks ?? []) {
+      if (taskDone(s, t) || t.on !== name || (t.is !== undefined && t.is !== detail)) continue;
+      if (t.needs && !rec.tasks[`${s.id}/${t.needs}`]) continue;
+      rec.tasks[taskKey(s, t)] = true;
+      save(); drawFoot();
+      $('.todo').outerHTML = todoHTML(s);         // just the list, so nothing the student is typing or dragging is disturbed
+      return;                                   // one thing done, one tick
+    }
+  }
+
+  // --- the words ---
+  const todoHTML = (s) => `<div class="todo"><h2>Try it</h2><ol>${s.tasks.map((t) => {
+    const ok = taskDone(s, t);
+    return `<li class="${ok ? 'ok' : ''}"><span class="tick" aria-hidden="true">${ok ? '✓' : ''}</span><span>${t.text}${ok ? '<span class="sr"> (done)</span>' : ''}</span></li>`;
+  }).join('')}</ol></div>`;
+  function recallHTML(s) {                      // look back at the guess, once this step's question is answered
+    if (!s.recall || !s.questions.every(answered)) return '';
+    const q = l.steps.find((x) => x.id === s.recall.step).questions.find((x) => x.id === s.recall.question), pick = rec.answers[q.id]?.pick;
+    if (pick === undefined) return '';
+    return `<div class="recall"><b>Your first guess</b><p>“${q.choices[pick].text}”</p><p>${pick === s.recall.right ? s.recall.yes : s.recall.no}</p></div>`;
+  }
+  function drawBody() {
+    const s = step(), key = document.activeElement?.dataset?.key;
+    body.innerHTML = `<div class="words-body">${s.body}</div>
+      ${s.tasks ? todoHTML(s) : ''}
+      ${(s.questions ?? []).map((q, i) => questionHTML(q, rec.answers[q.id], s.quiz ? i + 1 : 0)).join('')}
+      ${recallHTML(s)}${s.after && (s.questions ?? []).every(answered) ? s.after : ''}`;
+    if (key) body.querySelector(`[data-key="${key}"]`)?.focus({ preventScroll: true });
+  }
+  function drawFoot() {
+    const s = step(), ok = isTeacher() || stepDone(s), last = rec.step === l.steps.length - 1;
+    const left = (s.tasks ?? []).some((t) => !taskDone(s, t)) ? 'Finish the steps under Try it first.'
+      : !(s.questions ?? []).every(answered) ? (s.quiz ? 'Answer every question to finish.' : 'Answer the questions to go on.') : '';
+    foot.innerHTML = `<button class="btn" id="back" ${rec.step ? '' : 'disabled'}>Back</button><span class="left">${ok ? '' : left}</span>
+      <button class="btn primary" id="next" ${ok ? '' : 'disabled'}>${last ? 'Finish lesson' : 'Next'}</button>`;
+    $('#back').onclick = () => go(rec.step - 1);
+    $('#next').onclick = () => { if (last) finish(); else { rec.reached = Math.max(rec.reached, rec.step + 1); go(rec.step + 1); } };
+  }
+  function drawHead() {
+    $('.panel-head h1').textContent = step().title;
+    $('.steps').innerHTML = l.steps.map((s, i) => `<button class="${i === rec.step ? 'now' : i < rec.reached || rec.done ? 'ok' : ''}" data-step="${i}" ${i > rec.reached && !rec.done ? 'disabled' : ''}
+      aria-label="Step ${i + 1}: ${s.title}" title="${s.title}" ${i === rec.step ? 'aria-current="step"' : ''}>${i + 1}</button>`).join('');
+  }
+  listen(body, {
+    find: (qid) => ({ q: step().questions.find((q) => q.id === qid), a: (rec.answers[qid] ??= {}) }),
+    redraw() { save(); drawBody(); drawFoot(); },
+    typed() { save(); drawFoot(); },
+  });
+  $('.steps').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b && !b.disabled) go(+b.dataset.step); });
+
+  // --- the scene and its buttons ---
+  const CONTROL = {
+    clap: () => '<button class="btn act" data-do="clap">👏 Clap</button>',
+    tone: () => `<button class="btn act" data-do="tone">${live.tone ? 'Stop tone' : '🔊 Play tone'}</button>`,
+    freeze: () => `<button class="btn" data-do="freeze" aria-pressed="${live.frozen}">${live.frozen ? 'Unfreeze' : 'Freeze'}</button>`,
+    particles: () => `<button class="btn" data-do="particles" aria-pressed="${live.particles}">Air particles: ${live.particles ? 'on' : 'off'}</button>`,
+    speed: () => `<label class="speed">Slower <input type="range" data-do="speed" min="0.2" max="1" step="0.05" value="${live.speed}" aria-label="Wave speed"> Faster</label>`,
+  };
+  const drawControls = () => { controls.innerHTML = (step().controls ?? []).map((c) => CONTROL[c]()).join(''); };
+  function freeze(on) { live.frozen = on; if (tube) tube.freeze(on); else sim?.set({ paused: on }); }
+  controls.addEventListener('click', (e) => {
+    const what = e.target.closest('button')?.dataset.do;
+    if (!what || (!sim && !tube)) return;
+    if (what === 'clap') { live.frozen = false; sim.clap(); }
+    if (what === 'tone') { live.tone = !live.tone; live.frozen = false; sim.tone(live.tone); happened('tone', live.tone); }
+    if (what === 'freeze') { freeze(!live.frozen); if (live.frozen) happened('freeze'); }
+    if (what === 'particles') { live.particles = !live.particles; sim.set({ particles: live.particles }); happened('particles', live.particles); }
+    drawControls();
+    controls.querySelector(`[data-do=${what}]`)?.focus();
+  });
+  controls.addEventListener('input', (e) => { if (e.target.dataset.do === 'speed') { live.speed = +e.target.value; sim?.set({ speed: live.speed }); } });
+  function setScene() {
+    const s = step(), view = s.view ?? 'sim', sc = s.scene ?? {};
+    tube?.destroy(); tube = null;
+    live = { frozen: false, tone: false, particles: !!sc.particles, speed: sc.speed ?? 0.6 };
+    $('.split').classList.toggle('solo', view === 'none');
+    tubeBox.hidden = view !== 'tube';
+    if (view === 'tube') tube = mountTube(tubeBox, (name, d) => happened(name, d));
+    if (sim) {
+      sim.sleep(view !== 'sim');
+      sim.set(view === 'sim' ? { clear: true, probe: false, speed: 0.6, ...sc } : { clear: true });
+      $('.loading').hidden = true;
+    }
+    drawControls();
+  }
+  const connect = () => {
+    if (ended || sim) return;
+    sim = frame.contentWindow?.sim ?? null;
+    if (!sim) return;
+    sim.onEvent = (name, detail) => happened(name, detail);
+    setScene();
+  };
+  frame.addEventListener('load', connect);
+
+  function go(i) {
+    rec.step = i;
+    save(); drawHead(); drawBody(); drawFoot(); setScene();
+    body.scrollTop = 0;
+    $('.panel-head h1').focus({ preventScroll: true });
+  }
+  function finish() {
+    rec.done = true; rec.reached = l.steps.length - 1;
+    save();
+    const score = tally(l, rec), wrote = l.steps.flatMap((s) => s.questions ?? []).filter((q) => q.type === 'write' && rec.answers[q.id]?.text?.trim());
+    $('.panel-head h1').textContent = 'Lesson complete';
+    drawHeadDone();
+    body.innerHTML = `<div class="finish"><p class="score">You got <b>${score.first} of ${score.marked}</b> right on your first try.</p>
+      <h2>Now you can…</h2><ul>${l.goals.map((g) => `<li>${g}</li>`).join('')}</ul>
+      ${wrote.length ? `<h2>What you wrote</h2>${wrote.map((q) => `<div class="wrote"><b>${q.prompt}</b><blockquote>${esc(rec.answers[q.id].text)}</blockquote></div>`).join('')}` : ''}
+      ${isTeacher() ? '<button class="linkish" id="again">Start this lesson over</button>' : ''}</div>`;
+    if (isTeacher()) $('#again').onclick = async () => { if (confirm('Start over? This erases your answers for this lesson.')) { await startOver(id); show(); } };
+    foot.innerHTML = `<button class="btn" id="back">Look back</button><span class="left"></span><a class="btn primary" href="#/${u.id}">Back to the unit</a>`;
+    $('#back').onclick = () => go(l.steps.length - 1);
+    body.scrollTop = 0;
+    $('.panel-head h1').focus({ preventScroll: true });
+  }
+  function drawHeadDone() { const t = $('.panel-head h1').textContent; drawHead(); $('.panel-head h1').textContent = t; }
+
+  leave = () => { ended = true; tube?.destroy(); sim?.set({ clear: true }); };
+  go(Math.min(rec.step, l.steps.length - 1));
+  connect();
+}
+
+// ---------- sign in ----------
+function loginPage(notSetUp) {
+  document.title = 'Sign in · AMS Physics';
+  app.innerHTML = `<main class="login"><form class="login-card"><span class="logo">~</span><h1>AMS Physics</h1>
+    ${notSetUp ? '<p>This account isn’t set up for physics yet. Ask your teacher to add you.</p><button class="btn" type="button" data-out>Sign out</button>'
+      : `<p>Sign in with your school username (the part of your email before the @) and the password your teacher gave you.</p>
+      <label>Username<input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
+      <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+      <p class="note hint" role="alert" hidden></p><button class="btn primary">Sign in</button>`}</form></main>`;
+  const form = app.querySelector('form'), oops = form.querySelector('[role=alert]'), go = form.querySelector('.primary');
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    if (!go) return;
+    go.disabled = true; go.textContent = 'Signing in…'; oops.hidden = true;
+    try { await signIn(form.username.value, form.password.value); } catch (err) {
+      oops.textContent = err.code === 'auth/network-request-failed' ? 'Can’t reach the internet. Check your connection and try again.'
+        : err.code === 'auth/too-many-requests' ? 'Too many tries. Wait a few minutes, then try again.'
+        : 'That username and password don’t match. Check them and try again.';
+      oops.hidden = false; go.disabled = false; go.textContent = 'Sign in';
+    }
+  };
+}
+document.addEventListener('click', async (e) => {
+  if (!e.target.closest('[data-out]')) return;
+  leave(); leave = () => {};
+  if (me && !(await flush()) && !confirm('Some of your work hasn’t been saved to your account yet. It will wait on this computer. Sign out anyway?')) { show(); return; }
+  await leaveAccount();
+  location.assign('./');                        // a fresh page, so the next person sees nothing of theirs
+});
+const STATUS = { saving: 'Saving…', saved: 'Saved', offline: 'Not saved yet. Check your internet.' };
+watchStatus((s) => { const el = app.querySelector('.status'); if (el) el.textContent = STATUS[s]; });
+
+async function teacherPage(who, unit, lesson) {
+  const id = unit && lesson && `${unit}/${lesson}`, one = who && who !== 'class';
+  document.title = 'My class · AMS Physics';
+  app.innerHTML = topbar([]) + '<main class="page wide"><p class="lead">Loading…</p></main>';
+  const box = app.querySelector('main');
+  try { await (one ? studentPage(box, units, who, id) : classPage(box, units, id)); }
+  catch (err) { console.warn(err); box.innerHTML = '<p class="lead">Couldn’t load your class. Check your internet, then refresh the page.</p>'; }
+}
+
+function show() {
+  if (!me) return;
+  leave(); leave = () => {};
+  const [unitId, slug, ...rest] = location.hash.replace(/^#\/?/, '').split('/');
+  const u = units.find((x) => x.id === unitId), l = u?.lessons.find((x) => x.id === slug && !x.soon);
+  if (unitId === 'teacher' && isTeacher()) teacherPage(slug, ...rest);
+  else if (l) lessonPage(u, l); else if (u) unitPage(u); else homePage();
+  scrollTo(0, 0);
+}
+addEventListener('hashchange', show);
+app.innerHTML = '<p class="starting">Loading…</p>';
+watchUser(async (user) => {
+  leave(); leave = () => {};
+  me = null;
+  if (!user) { loginPage(); return; }
+  try {
+    const profile = await getProfile(user.uid);
+    if (!profile) { loginPage(true); return; }
+    await loadFor(user.uid);
+    me = profile;
+  } catch (err) {
+    console.warn(err);
+    app.innerHTML = '<main class="login"><div class="login-card"><h1>Can’t load your work</h1><p>Check your internet, then try again.</p><button class="btn primary" onclick="location.reload()">Try again</button></div></main>';
+    return;
+  }
+  allowPasting(isTeacher());
+  show();
+});

@@ -1,0 +1,14 @@
+{
+  "name": "ams-physics",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "site": "python3 -m http.server 8347 --bind 127.0.0.1 --directory public",
+    "emulators": "npx -y firebase-tools@15.38.1 emulators:start --project demo-ams-physics --only auth,firestore",
+    "seed": "node scripts/seed-emulators.mjs",
+    "accounts": "node scripts/create-accounts.mjs"
+  },
+  "devDependencies": {
+    "firebase-admin": "^14.5.1"
+  }
+}

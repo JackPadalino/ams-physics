@@ -1,0 +1,39 @@
+rules_version = '2';
+
+// Who can read and write what. The app hides pages from people who shouldn't see them,
+// but these rules are what actually protect the data.
+// Anything not listed here can't be read or written by anyone.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function me() {
+      return get(/databases/$(database)/documents/physicsUsers/$(request.auth.uid)).data;
+    }
+    function isSelf(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+    function isTeacher() {
+      return request.auth != null && me().role == 'teacher';
+    }
+
+    // Accounts: { email, displayName, role: "teacher" | "student" }.
+    // Made by scripts/create-accounts.mjs, never from the app.
+    match /physicsUsers/{uid} {
+      allow read: if isSelf(uid) || isTeacher();
+      allow write: if false;
+    }
+
+    // One person's work on one lesson. Only they can write it. The teacher can read it, or reset it by deleting it.
+    match /physicsWork/{uid}/lessons/{lessonId} {
+      function valid(d) {
+        return d.keys().hasOnly(['lesson', 'step', 'reached', 'tasks', 'answers', 'done', 'at', 'updatedAt'])
+            && d.lesson is string && d.step is int && d.reached is int
+            && d.tasks is map && d.answers is map && d.done is bool
+            && d.updatedAt == request.time;
+      }
+      allow read: if isSelf(uid) || isTeacher();
+      allow create, update: if isSelf(uid) && me().role in ['student', 'teacher'] && valid(request.resource.data);
+      allow delete: if isTeacher();
+    }
+  }
+}
