@@ -11,7 +11,7 @@ import { askPassword, connect, stop } from './connect.mjs';
 const { username, email } = connect('teacher'), auth = getAuth(), db = getFirestore();
 let user = await auth.getUserByEmail(email).catch((e) => { if (e.code === 'auth/user-not-found') return null; throw e; });
 const existed = !!user;
-if (user && (await db.doc(`users/${user.uid}`).get()).data()?.role === 'student') stop(`"${username}" is a student’s account, so it wasn’t changed. To change a student’s password: npm run password -- ${username}`);
+if (user && (await db.doc(`users/${user.uid}`).get()).data()?.role === 'student') stop(`"${username}" is a student’s account, so it wasn’t changed.`);
 const password = await askPassword();
 if (user) await auth.updateUser(user.uid, { password });
 else user = await auth.createUser({ email, password, displayName: 'AMS Teacher' });
