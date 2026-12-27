@@ -1,4 +1,4 @@
-// Shared by the teacher and password commands: connects to the project and asks for a password privately.
+// Used by create-teacher.mjs: connects to the project and asks for a password privately.
 import { existsSync, readFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { Writable } from 'node:stream';

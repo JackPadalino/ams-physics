@@ -20,10 +20,11 @@ const isTeacher = () => me?.role === 'teacher';
 const lessonId = (u, l) => `${u.id}/${l.id}`;
 let leave = () => {};       // tidies up the page we're leaving
 
+const initials = (name) => name.split(/\s+/).filter(Boolean).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
 function topbar(crumbs) {
   return `<header class="topbar"><a class="brand" href="#/"><span class="logo">~</span> AMS Physics</a>
     <nav class="crumbs" aria-label="Breadcrumb">${crumbs.map((c, i) => `<span${i === crumbs.length - 1 ? ' class="here"' : ''}>${c.to ? `<a href="${c.to}">${c.t}</a>` : c.t}</span>`).join('')}</nav>
-    <div class="who"><span class="status" role="status"></span>${isTeacher() ? '<a href="#/teacher">My classes</a>' : ''}<span class="name">${esc(me.displayName)}</span><button data-out>Sign out</button></div></header>`;
+    <div class="who"><span class="status" role="status"></span>${isTeacher() ? '<a href="#/teacher">My classes</a>' : ''}${isTeacher() ? `<em class="pill teacher">Teacher</em><span class="avatar" aria-hidden="true">${esc(initials(me.displayName))}</span>` : ''}<span class="name">${esc(me.displayName)}</span><button data-out>Sign out</button></div></header>`;
 }
 const bar = (n, max, label) => `<div class="progress" role="progressbar" aria-label="${label}" aria-valuemin="0" aria-valuemax="${max}" aria-valuenow="${n}"><i style="width:${max ? n / max * 100 : 0}%"></i></div>`;
 
@@ -296,7 +297,6 @@ async function register(form, fail, busy) {
   } catch (err) {
     console.warn(err);
     if (err.code === 'no-class') fail('No class has that code. Check it with your teacher.', form.code);
-    else if (err.code === 'no-password') fail('This class isn’t ready yet. Tell your teacher it needs a student password.');
     else if (err.code === 'auth/email-already-in-use') fail('That email has already joined. Sign in instead, or tell your teacher if it wasn’t you.', form.email);
     else fail(accountProblem(err) ?? 'Couldn’t join just now. Check your internet and try again.');
   } finally { registering = false; }
@@ -311,13 +311,13 @@ document.addEventListener('click', async (e) => {
 const STATUS = { saving: 'Saving…', saved: 'Saved', offline: 'Not saved yet. Check your internet.' };
 watchStatus((s) => { const el = app.querySelector('.status'); if (el) el.textContent = STATUS[s]; });
 
-//   #/teacher   #/teacher/class/{id or all}/{unit}/{lesson}   #/teacher/student/{uid}/{unit}/{lesson}/{class it was opened from}
-async function teacherPage(what, which, unit, lesson, from) {
+//   #/teacher   #/teacher/class/{id or all}/{unit}/{lesson}   #/teacher/student/{uid}/{unit}/{lesson}/{class it was opened from}/{step to show}
+async function teacherPage(what, which, unit, lesson, from, step) {
   const id = unit && lesson && `${unit}/${lesson}`;
   document.title = 'My classes · AMS Physics';
   app.innerHTML = topbar([]) + '<main class="page wide"><p class="lead">Loading…</p></main>';
   const box = app.querySelector('main');
-  try { await (what === 'student' ? studentPage(box, units, which, id, from) : what === 'class' ? classPage(box, units, me.uid, which, id) : classesPage(box, me.uid)); }
+  try { await (what === 'student' ? studentPage(box, units, which, id, from, step) : what === 'class' ? classPage(box, units, me.uid, which, id) : classesPage(box, me.uid)); }
   catch (err) { console.warn(err); box.innerHTML = '<p class="lead">Couldn’t load this page. Check your internet, then refresh the page.</p>'; }
 }
 
