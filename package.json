@@ -7,6 +7,7 @@
     "emulators": "npx -y firebase-tools@15.38.1 emulators:start --project demo-ams-physics --only auth,firestore",
     "seed": "node scripts/seed-emulators.mjs",
     "teacher": "node scripts/create-teacher.mjs",
+    "password": "node scripts/reset-password.mjs",
     "accounts": "node scripts/create-accounts.mjs"
   },
   "devDependencies": {

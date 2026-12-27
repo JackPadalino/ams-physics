@@ -194,6 +194,10 @@ textarea { width: 100%; padding: 10px 12px; border: 2px solid var(--ink); border
 .login-card label { display: block; margin-bottom: 14px; font-weight: 700; }
 .login-card input { display: block; width: 100%; margin-top: 5px; padding: 10px 12px; border: 2px solid var(--ink); border-radius: 10px; font-weight: 400; }
 .login-card .btn { width: 100%; }
+.login-card small { display: block; font-size: 14px; font-weight: 400; color: var(--muted); }
+.login-card .codebox { font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; }
+.login-card .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.login-card .swap { margin: 18px 0 0; text-align: center; }
 .who { margin-left: auto; display: flex; align-items: center; gap: 16px; font-size: 15px; white-space: nowrap; }
 .who a { color: #fff; font-weight: 700; }
 .who .status { color: #cfc9e6; }
@@ -227,6 +231,7 @@ summary { cursor: pointer; font-weight: 700; color: var(--accent); }
 .code.large b { font-size: 40px; }
 .class-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 18px; }
 .class-head .big { overflow-wrap: anywhere; }
+.class-form .about { flex-basis: 100%; margin: 0; font-size: 15px; color: var(--muted); }
 .settings { margin-top: 28px; }
 .settings .danger { margin-top: 18px; }
 .danger { color: var(--bad); }

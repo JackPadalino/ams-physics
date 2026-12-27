@@ -17,10 +17,21 @@ service cloud.firestore {
     }
 
     // Accounts: { email, displayName, role: "teacher" | "student" }.
-    // Made by scripts/create-accounts.mjs, never from the app.
+    // Students make their own, once, and only while joining a class with its real code (saved as joinedWith).
+    // The teacher's is made by scripts/create-teacher.mjs, so nobody can make themselves a teacher.
     match /users/{uid} {
       allow read: if isSelf(uid) || isTeacher();
-      allow write: if false;
+      allow create: if isSelf(uid)
+                    && request.resource.data.keys().hasOnly(['email', 'displayName', 'role', 'joinedWith', 'createdAt'])
+                    && request.resource.data.role == 'student'
+                    && request.resource.data.email == request.auth.token.email
+                    && request.resource.data.email.matches('^[a-z0-9._-]+@amsbronx[.]org$')
+                    && request.resource.data.displayName is string
+                    && request.resource.data.displayName.size() > 0 && request.resource.data.displayName.size() <= 60
+                    && request.resource.data.createdAt == request.time
+                    && existsAfter(/databases/$(database)/documents/classMembers/$(
+                         get(/databases/$(database)/documents/joinCodes/$(request.resource.data.joinedWith)).data.classId + '_' + uid));
+      allow update, delete: if false;
     }
 
     // A teacher's class: { name, period, code, teacherId, createdAt }. Its members can read it too.
@@ -43,15 +54,22 @@ service cloud.firestore {
       allow delete: if isTeacher() && resource.data.teacherId == request.auth.uid;
     }
 
-    // Which class a join code opens: { classId }. The code is the document's id, so two classes can never share one:
+    // Which class a join code opens, and the password its new students' accounts get: { classId, password }.
+    // The password is only as private as the code: anyone who has the code can look it up. The code is the document's id, so two classes can never share one:
     // making a code that's already used counts as an update, which isn't allowed.
-    // Codes can be looked up one at a time but never listed.
+    // Codes can be looked up one at a time but never listed. New students look theirs up before they have an account.
     match /joinCodes/{code} {
-      allow get: if request.auth != null && me().role in ['student', 'teacher'];
+      function okPassword(d) {
+        return d.password is string && d.password.size() >= 6 && d.password.size() <= 60;
+      }
+      allow get: if true;
       allow create: if isTeacher() && code.matches('^[A-Z2-9]{6}$')
-                    && request.resource.data.keys().hasOnly(['classId'])
+                    && request.resource.data.keys().hasOnly(['classId', 'password']) && okPassword(request.resource.data)
                     && getAfter(/databases/$(database)/documents/classes/$(request.resource.data.classId)).data.code == code
                     && getAfter(/databases/$(database)/documents/classes/$(request.resource.data.classId)).data.teacherId == request.auth.uid;
+      allow update: if isTeacher() && okPassword(request.resource.data)
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['password'])
+                    && get(/databases/$(database)/documents/classes/$(resource.data.classId)).data.teacherId == request.auth.uid;
       allow delete: if isTeacher()
                     && get(/databases/$(database)/documents/classes/$(resource.data.classId)).data.teacherId == request.auth.uid;
     }
@@ -60,7 +78,8 @@ service cloud.firestore {
     // Students add themselves, and only with that class's real code. The teacher can take them out.
     match /classMembers/{memberId} {
       allow read: if isTeacher() || (request.auth != null && resource.data.uid == request.auth.uid);
-      allow create: if request.auth != null && me().role == 'student'
+      allow create: if request.auth != null
+                    && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'student'
                     && request.resource.data.keys().hasOnly(['classId', 'uid', 'code', 'joinedAt'])
                     && request.resource.data.uid == request.auth.uid
                     && memberId == request.resource.data.classId + '_' + request.auth.uid
