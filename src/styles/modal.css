@@ -1,0 +1,24 @@
+/* pop-ups */
+.modal { width: min(460px, calc(100% - 32px)); padding: 22px 24px; background: var(--surface); color: var(--ink); border: 2px solid var(--ink); border-radius: 14px; box-shadow: var(--shadow); }
+.modal::backdrop { background: rgba(23, 19, 43, 0.55); }
+.modal h2 { font-size: 22px; overflow-wrap: anywhere; }
+.modal p { margin: 8px 0 18px; }
+.modal .note { margin: 0 0 16px !important; }
+.modal label { display: block; margin-top: 14px; font-weight: 700; }
+.modal input { display: block; width: 100%; margin-top: 5px; padding: 9px 12px; border: 2px solid var(--ink); border-radius: 10px; background: var(--surface); font-weight: 400; }
+.modal .class-form .note { margin-top: 16px !important; }
+.modal.wide { width: min(720px, calc(100% - 32px)); }
+.modal textarea, .modal select { display: block; width: 100%; margin-top: 5px; padding: 9px 12px; border: 2px solid var(--ink); border-radius: 10px; background: var(--surface); font: inherit; font-weight: 400; }
+/* our own arrow, because the browser's sits right against the border */
+.modal select { appearance: none; padding-right: 32px; text-overflow: ellipsis; background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%23000' stroke-width='1.6'%3E%3Cpath d='M1.5 1.5 6 6l4.5-4.5'/%3E%3C/svg%3E") no-repeat right 8px center; }
+.modal small { display: block; margin-top: 4px; font-size: 14px; font-weight: 400; line-height: 1.4; color: var(--muted); }
+.modal .short { width: 8em; }
+.modal .tickbox { display: flex; align-items: flex-start; gap: 10px; font-weight: 400; }
+.modal .tickbox input, .opt input[type=radio] { width: 20px; height: 20px; flex: none; margin: 3px 0 0; accent-color: var(--accent); }
+.modal h3 { margin: 18px 0 0; font-size: 17px; }
+.opts { display: grid; gap: 12px; margin: 10px 0; }
+.opt { display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; align-items: center; padding: 10px 12px; border: 2px solid var(--border); border-radius: 12px; background: var(--surface-2); }
+.opt.marked { grid-template-columns: auto 1fr auto; }
+.opt.marked .sub { grid-column: 2; }
+.opt input:not([type=radio]), .opt textarea { margin: 0; }
+.opt:has(:checked) { background: var(--good-soft); border-color: var(--good); }

@@ -1,0 +1,12 @@
+/* joining a class */
+.join { margin: 28px 0 0; padding: 18px 22px; background: var(--surface); border: 2px solid var(--ink); border-radius: 16px; box-shadow: var(--shadow); }
+.join.in { padding: 12px 20px; box-shadow: none; }
+.join h2 { font-size: 22px; }
+.join p { margin: 4px 0 0; }
+.join.in form { margin-top: 12px; }
+#join { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 14px; margin-top: 14px; }
+#join label { font-weight: 700; }
+#join input { display: block; width: 100%; margin-top: 4px; padding: 8px 12px; border: 2px solid var(--ink); border-radius: 10px; background: var(--surface); font-weight: 400; }
+#join input { width: 9.5em; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; }
+#join .note { flex-basis: 100%; margin: 0 !important; }
+summary { cursor: pointer; font-weight: 700; color: var(--accent); }

@@ -11,7 +11,8 @@
   },
   "hosting": {
     "site": "ams-physics",
-    "public": "public",
+    "public": "dist",
+    "predeploy": "npm run build",
     "ignore": [
       "**/.*",
       "**/node_modules/**"

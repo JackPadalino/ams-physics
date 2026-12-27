@@ -1,0 +1,27 @@
+/* home and unit pages */
+.page { max-width: 1000px; margin: 0 auto; padding: 44px 20px 72px; }
+.big { font-size: clamp(32px, 5vw, 46px); letter-spacing: -0.02em; }
+.lead { margin: 8px 0 0; color: var(--muted); font-size: 18px; max-width: 34em; }
+.hero { display: flex; flex-wrap: wrap; gap: 28px; justify-content: space-between; align-items: flex-end; }
+.hero-side { width: 320px; max-width: 100%; }
+.row { display: flex; justify-content: space-between; font-size: 15px; margin-bottom: 6px; }
+.allset { margin: 12px 0 0; font-weight: 700; }
+.progress { height: 12px; border: 2px solid var(--ink); border-radius: 99px; background: var(--surface); overflow: hidden; }
+.progress i { display: block; height: 100%; background: var(--good); }
+.cards { display: grid; gap: 14px; margin: 32px 0 14px; }
+.card { display: grid; grid-template-columns: 54px 1fr auto; gap: 18px; align-items: center; padding: 18px 20px; background: var(--surface); color: var(--ink); border: 2px solid var(--ink); border-radius: 16px; box-shadow: var(--shadow); text-decoration: none; }
+a.card { transition: transform 0.1s, box-shadow 0.1s; }
+a.card:hover { transform: translate(-2px, -2px); box-shadow: 6px 6px 0 var(--ink); }
+.card.current { background: var(--mc-soft); }
+.card.soon { background: var(--surface-2); border-style: dashed; box-shadow: none; }
+.card.soon .icon { filter: grayscale(1); opacity: 0.6; }
+.card.plain { box-shadow: none; }
+.card.plain .icon { background: var(--surface-2); }
+.icon { width: 54px; height: 54px; border-radius: 12px; border: 2px solid var(--ink); background: var(--mc); display: grid; place-items: center; font-size: 26px; }
+.grow { min-width: 0; display: block; }
+.title { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 20px; line-height: 1.25; }
+.desc { display: block; margin-top: 3px; color: var(--muted); font-size: 16px; }
+.meta { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 10px; font-size: 14.5px; color: var(--muted); }
+.meta .progress { width: 150px; height: 10px; }
+.pill { font-style: normal; font-size: 13px; padding: 1px 9px; border: 2px solid var(--ink); border-radius: 99px; background: var(--surface); }
+.pill.good { background: var(--good-soft); }

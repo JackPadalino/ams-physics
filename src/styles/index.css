@@ -1,0 +1,11 @@
+/* The order matters: later files can override earlier ones. */
+@import "./base.css";
+@import "./home.css";
+@import "./lesson.css";
+@import "./login.css";
+@import "./join.css";
+@import "./teacher.css";
+@import "./modal.css";
+@import "./editor.css";
+@import "./answers.css";
+@import "./responsive.css";

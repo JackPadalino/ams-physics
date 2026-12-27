@@ -1,12 +1,18 @@
 # AMS Physics
 
 Guided physics lessons built around a 3D sound wave simulator. Live at https://ams-physics.web.app.
-Only the `public/` folder is published. Keep keys and class lists out of it.
+The lessons and teacher pages are a React app in `src/`. The simulator is a separate page that lessons show in a frame.
+Building makes `dist/`, which is the only folder published. Keep keys and class lists out of `src/` and `public/`.
 
 | Path | What it does |
 | --- | --- |
-| `public/course/content/sound.js` | The Sound unit: every word, task and question |
-| `public/course/` | The lesson, sign-in and teacher pages |
+| `src/App.jsx` | Which page shows for each address |
+| `src/pages/` | A folder for each page, with the smaller components it's made of |
+| `src/components/` | Components more than one page uses, like the top bar and pop-ups |
+| `src/hooks/` | Shared behavior: who is signed in, saved work, loading, dragging |
+| `src/lib/` | The rules with no page in them: the database, marking answers, class versions of lessons |
+| `src/content/sound.js` | The Sound unit: every word, task and question |
+| `src/styles/` | One style file for each part of the site |
 | `public/explore.html` | The simulator (Free explore, and the scene inside lessons) |
 | `firestore.rules` | Who can read and write saved work |
 | `scripts/create-accounts.mjs` | Makes accounts from a roster |
@@ -16,7 +22,7 @@ Only the `public/` folder is published. Keep keys and class lists out of it.
 A teacher makes classes on the My classes page, each with a name, a period and its own 6-character join code.
 Put the site address and the code on the board: new students choose Join a class and enter the code, their name and
 their school email. Next time they sign in with that email and the student password, which is the same for everyone
-(`STUDENT_PASSWORD` in `public/course/firebase.js`). Students who already have an
+(`STUDENT_PASSWORD` in `src/lib/firebase.js`). Students who already have an
 account type a new code on their home page. Deleting a class or taking a
 student out of one keeps the student's account and work.
 
@@ -24,8 +30,8 @@ student out of one keeps the student's account and work.
 
 Each class can have its own version of a lesson. On a class's page, Edit lesson lets the teacher add, title, move and
 delete sections (the lesson's steps), and add, change, move and delete questions. The originals stay in
-`public/course/content/`. Only what a teacher changed is saved in the database, so a later change to `content/`
-doesn't show up in the parts a class has already changed. `public/course/versions.js` explains the format.
+`src/content/`. Only what a teacher changed is saved in the database, so a later change to `content/`
+doesn't show up in the parts a class has already changed. `src/lib/versions.js` explains the format.
 
 ## Accounts
 
@@ -57,10 +63,10 @@ Needs Node and Java 21 or newer. On localhost the app uses local test accounts, 
     npm install
     npm run emulators     # leave running
     npm run seed          # in a second terminal: makes the test accounts (listed in scripts/seed-emulators.mjs)
-    npm run site          # then open http://localhost:8347
+    npm run dev           # in a third: then open http://localhost:8347
 
 ## Putting it live
 
-    npx firebase-tools@15.38.1 deploy --only hosting,firestore:rules
+    npx firebase-tools@15.38.1 deploy --only hosting,firestore:rules     # builds first
 
 The Firebase project is `ams-physics`.

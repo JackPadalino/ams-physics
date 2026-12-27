@@ -1,0 +1,46 @@
+/* The course pages. Same family as the AMS SWE site: cream paper, ink outlines, hard shadows, one colour per lesson. */
+@font-face { font-family: "Space Grotesk"; font-weight: 400; font-display: swap; src: url(fonts/space-grotesk-latin-400-normal.woff2) format("woff2"); }
+@font-face { font-family: "Space Grotesk"; font-weight: 500; font-display: swap; src: url(fonts/space-grotesk-latin-500-normal.woff2) format("woff2"); }
+@font-face { font-family: "Space Grotesk"; font-weight: 700; font-display: swap; src: url(fonts/space-grotesk-latin-700-normal.woff2) format("woff2"); }
+@font-face { font-family: "JetBrains Mono"; font-weight: 700; font-display: swap; src: url(fonts/jetbrains-mono-latin-700-normal.woff2) format("woff2"); }
+
+:root {
+  --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+  --ink: #17132b; --bg: #fff4dc; --surface: #fff; --surface-2: #fff8ea; --border: #eadcbd; --muted: #554f6b;
+  --accent: #5b3df5; --accent-hover: #4a2ee0; --good: #0b8552; --good-soft: #c9f5df; --hint-soft: #ffe7a8; --bad: #b3261e; --bad-soft: #ffd9d4;
+  --yellow: #ffd23f; --shadow: 4px 4px 0 var(--ink); --shadow-sm: 2px 2px 0 var(--ink);
+}
+.c-orange { --mc: #ff6b35; --mc-soft: #ffe1d4; }
+.c-blue { --mc: #2e7cf6; --mc-soft: #d8e7ff; }
+.c-violet { --mc: #5b3df5; --mc-soft: #e7e1ff; }
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; min-height: 100%; }
+body { background: var(--bg); color: var(--ink); font: 17px/1.5 "Space Grotesk", -apple-system, "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; }
+h1, h2 { margin: 0; line-height: 1.15; text-wrap: balance; }
+a { color: var(--accent); }
+button, input, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+h1:focus { outline: none; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+.topbar { height: 56px; flex: none; background: var(--ink); color: #fff; display: flex; align-items: center; gap: 18px; padding: 0 20px; }
+.topbar a:focus-visible { outline-color: var(--yellow); }
+.brand { display: flex; align-items: center; gap: 10px; color: #fff; font-weight: 700; font-size: 18px; text-decoration: none; white-space: nowrap; }
+.logo { width: 30px; height: 30px; border-radius: 8px; background: var(--yellow); color: var(--ink); border: 2px solid #fff; display: grid; place-items: center; font-weight: 700; font-size: 22px; line-height: 1; transform: rotate(-4deg); }
+.crumbs { display: flex; font-size: 15px; color: #cfc9e6; min-width: 0; }
+.crumbs span + span::before { content: "/"; margin: 0 8px; color: #8a83a6; }
+.crumbs a { color: inherit; text-decoration: none; }
+.crumbs a:hover { text-decoration: underline; }
+.crumbs .here { color: #fff; font-weight: 700; }
+
+.btn { display: inline-block; padding: 8px 16px; border: 2px solid var(--ink); border-radius: 10px; background: var(--surface); color: var(--ink); font-weight: 700; font-size: 16px; line-height: 1.3; text-align: center; text-decoration: none; cursor: pointer; box-shadow: var(--shadow-sm); white-space: nowrap; }
+.btn:hover:not(:disabled) { background: var(--surface-2); }
+.btn:active:not(:disabled) { transform: translate(2px, 2px); box-shadow: none; }
+.btn.primary { background: var(--accent); color: #fff; }
+.btn.primary:hover:not(:disabled) { background: var(--accent-hover); }
+.btn:disabled, .btn.off { background: #ece4d0; color: #716a80; border-color: #a9a2b5; box-shadow: none; cursor: default; }
+.btn.wide { width: 100%; margin-top: 14px; white-space: normal; }
+.btn.small { font-size: 14px; padding: 5px 11px; }
+.linkish { background: none; border: 0; padding: 0; color: var(--accent); text-decoration: underline; cursor: pointer; }

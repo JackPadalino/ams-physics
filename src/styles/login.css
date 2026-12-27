@@ -1,0 +1,20 @@
+/* signing in */
+.starting { padding: 60px; text-align: center; color: var(--muted); }
+.login { min-height: 100dvh; display: grid; place-items: center; padding: 20px; }
+.login-card { width: 100%; max-width: 420px; padding: 30px; background: var(--surface); border: 2px solid var(--ink); border-radius: 18px; box-shadow: 6px 6px 0 var(--ink); }
+.login-card .logo { width: 48px; height: 48px; font-size: 34px; border-color: var(--ink); }
+.login-card h1 { font-size: 32px; margin-top: 16px; }
+.login-card p { margin: 8px 0 18px; color: var(--muted); }
+.login-card .note { color: var(--ink); margin: 0 0 16px !important; }
+.login-card label { display: block; margin-bottom: 14px; font-weight: 700; }
+.login-card input { display: block; width: 100%; margin-top: 5px; padding: 10px 12px; border: 2px solid var(--ink); border-radius: 10px; font-weight: 400; }
+.login-card .btn { width: 100%; }
+.login-card small { display: block; font-size: 14px; font-weight: 400; color: var(--muted); }
+.login-card .codebox { font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; }
+.login-card .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.login-card .swap { margin: 18px 0 0; text-align: center; }
+.who { margin-left: auto; display: flex; align-items: center; gap: 16px; font-size: 15px; white-space: nowrap; }
+.who a { color: #fff; font-weight: 700; }
+.who .status { color: #cfc9e6; }
+.who button { padding: 4px 10px; border: 2px solid #8a83a6; border-radius: 8px; background: none; color: #fff; font-size: 14px; cursor: pointer; }
+.who button:hover { border-color: #fff; }
